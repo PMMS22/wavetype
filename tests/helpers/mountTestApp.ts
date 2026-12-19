@@ -4,6 +4,7 @@ import type {
   AppAdapters,
   AudioAdapter,
   ClockAdapter,
+  FishRarity,
   MountedApp,
   RandomAdapter,
   StorageAdapter,
@@ -126,6 +127,8 @@ export interface SpyAudio extends AudioAdapter {
     mistakes: number;
     wordCompletions: number;
     defeats: number;
+    fishCatches: FishRarity[];
+    fishFlees: number;
     unlocks: number;
     disposed: boolean;
   };
@@ -138,6 +141,8 @@ export function createSpyAudio(): SpyAudio {
     mistakes: 0,
     wordCompletions: 0,
     defeats: 0,
+    fishCatches: [] as FishRarity[],
+    fishFlees: 0,
     unlocks: 0,
     disposed: false,
   };
@@ -154,6 +159,12 @@ export function createSpyAudio(): SpyAudio {
     },
     playDefeat: () => {
       calls.defeats++;
+    },
+    playFishCatch: (rarity) => {
+      calls.fishCatches.push(rarity);
+    },
+    playFishFlee: () => {
+      calls.fishFlees++;
     },
     setMuted: (next) => {
       muted = next;
@@ -227,6 +238,10 @@ export interface TestAppHandle {
   getStartHint(): HTMLElement | null;
   getDefeatSection(): HTMLElement | null;
   getRestartButton(): HTMLButtonElement | null;
+  getFishTag(): HTMLElement | null;
+  getFishToast(): HTMLElement | null;
+  getCollectionModal(): HTMLElement | null;
+  getCollectionButton(): HTMLButtonElement | null;
   cleanup(): void;
 }
 
@@ -296,6 +311,18 @@ export function mountTestApp(options: MountTestAppOptions = {}): TestAppHandle {
   const getRestartButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('[data-action="restart"]');
 
+  const getFishTag = (): HTMLElement | null =>
+    container.querySelector<HTMLElement>('[data-fish-tag]');
+
+  const getFishToast = (): HTMLElement | null =>
+    container.querySelector<HTMLElement>('[data-fish-toast]');
+
+  const getCollectionModal = (): HTMLElement | null =>
+    container.querySelector<HTMLElement>('[data-collection-modal]');
+
+  const getCollectionButton = (): HTMLButtonElement | null =>
+    container.querySelector<HTMLButtonElement>('[data-hud] [data-action="open-collection"]');
+
   const cleanup = (): void => {
     app.unmount();
     container.remove();
@@ -318,6 +345,10 @@ export function mountTestApp(options: MountTestAppOptions = {}): TestAppHandle {
     getStartHint,
     getDefeatSection,
     getRestartButton,
+    getFishTag,
+    getFishToast,
+    getCollectionModal,
+    getCollectionButton,
     cleanup,
   };
 }

@@ -1,5 +1,6 @@
 import { readStorageItem, writeStorageItem } from '../adapters/browserStorage';
-import type { AccentMode, StorageAdapter } from '../types';
+import type { AccentMode, FishRarity, StorageAdapter } from '../types';
+import { FISH_RARITY_CONFIG } from './fishCatalog';
 
 export const STREAK_MULTIPLIER_STEP = 0.1;
 export const MAX_STREAK_BONUS_STEPS = 20; // caps multiplier at 3.0x
@@ -24,6 +25,7 @@ export interface Scoring {
   getSnapshot(elapsedMs: number): ScoringSnapshot;
   onCorrectChar(): void;
   onWordComplete(word: string, flawless: boolean): void;
+  onFishCatch(word: string, rarity: FishRarity): number;
   onMistake(): void;
   onRunEnded(accentMode: AccentMode): void;
   reset(accentMode: AccentMode): void;
@@ -114,6 +116,22 @@ export function createScoring(
       } else {
         streak = 0;
       }
+    },
+    onFishCatch(word: string, rarity: FishRarity): number {
+      correctChars++;
+      totalGameKeys++;
+
+      const multiplier = getMultiplier(streak);
+      const scorePerChar = FISH_RARITY_CONFIG[rarity].scorePerChar;
+      const scoreAwarded = Math.round(scorePerChar * word.length * multiplier);
+      score += scoreAwarded;
+
+      streak++;
+      if (streak > maxStreak) {
+        maxStreak = streak;
+      }
+
+      return scoreAwarded;
     },
     onMistake(): void {
       totalGameKeys++;

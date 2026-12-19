@@ -106,6 +106,7 @@ export function createWordStream(
     get id() {
       return currentTargetId;
     },
+    kind: 'stream',
     get word() {
       return lines[activeLineIndex]?.[activeWordIndex] ?? '';
     },

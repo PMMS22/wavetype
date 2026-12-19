@@ -43,6 +43,7 @@ export function mountApp(
 
   const handleRestart = (): void => {
     isComposingInput = false;
+    view.closeCollection();
     view.clearTypingInput();
     engine.restart();
     syncUIAndWave();
@@ -51,6 +52,7 @@ export function mountApp(
 
   const handleAccentModeChange = (mode: AccentMode): void => {
     isComposingInput = false;
+    view.closeCollection();
     view.clearTypingInput();
     engine.setAccentMode(mode);
     syncUIAndWave();
@@ -93,6 +95,13 @@ export function mountApp(
       endedAtMs = adapters.clock.now();
     } else if (event.type === 'runReset' || event.type === 'runStarted') {
       endedAtMs = null;
+    } else if (event.type === 'fishCaught') {
+      view.showFishCatchToast(
+        event.speciesId,
+        event.rarity,
+        event.scoreAwarded,
+        event.isNewDiscovery,
+      );
     }
     if (adapters.audio.isMuted()) {
       return;
@@ -107,18 +116,32 @@ export function mountApp(
       case 'wordCompleted':
         adapters.audio.playWordComplete();
         break;
+      case 'fishCaught':
+        adapters.audio.playFishCatch(event.rarity);
+        break;
+      case 'fishSpooked':
+        adapters.audio.playFishFlee();
+        break;
       case 'runEnded':
         adapters.audio.playDefeat();
         break;
       case 'runStarted':
       case 'newHighScore':
       case 'runReset':
+      case 'fishSpawned':
+      case 'fishLocked':
+      case 'fishUnlocked':
+      case 'fishEscaped':
         break;
     }
   });
 
   const submitCommittedText = (rawText: string): void => {
-    if (view.isMobileNoticeActive() || engine.getSnapshot().runState === 'ended') {
+    if (
+      view.isMobileNoticeActive() ||
+      view.isCollectionOpen() ||
+      engine.getSnapshot().runState === 'ended'
+    ) {
       return;
     }
     const chars = normalizeCommittedText(rawText);
@@ -154,7 +177,11 @@ export function mountApp(
   };
 
   const handleInput = (event: Event): void => {
-    if (view.isMobileNoticeActive() || engine.getSnapshot().runState === 'ended') {
+    if (
+      view.isMobileNoticeActive() ||
+      view.isCollectionOpen() ||
+      engine.getSnapshot().runState === 'ended'
+    ) {
       view.clearTypingInput();
       return;
     }
@@ -176,6 +203,14 @@ export function mountApp(
     }
     view.setCapsLockActive(isCapsLockActive(event));
 
+    if (view.isCollectionOpen()) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        view.closeCollection();
+      }
+      return;
+    }
+
     if (event.key === 'Escape') {
       event.preventDefault();
       handleRestart();
@@ -193,6 +228,17 @@ export function mountApp(
           handleRestart();
         }
       }
+      return;
+    }
+
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      if (!event.repeat && engine.getSnapshot().runState === 'running') {
+        adapters.audio.unlock?.();
+        engine.toggleFishLock();
+        syncUIAndWave();
+      }
+      view.focusTypingInput();
       return;
     }
 
@@ -225,7 +271,11 @@ export function mountApp(
   };
 
   const handleWindowFocus = (): void => {
-    if (view.isMobileNoticeActive() || engine.getSnapshot().runState === 'ended') {
+    if (
+      view.isMobileNoticeActive() ||
+      view.isCollectionOpen() ||
+      engine.getSnapshot().runState === 'ended'
+    ) {
       return;
     }
     const active = document.activeElement;
@@ -261,13 +311,16 @@ export function mountApp(
     const dtMs = Math.max(0, nowMs - lastFrameMs);
     lastFrameMs = nowMs;
 
-    const prevState = engine.getSnapshot().runState;
+    const prevSnapshot = engine.getSnapshot();
+    const prevState = prevSnapshot.runState;
+    const prevFishLocked = prevSnapshot.isFishLocked;
     engine.tick(dtMs);
     const nextSnapshot = engine.getSnapshot();
 
     adapters.waveRenderer.render(nextSnapshot.wave);
     view.updateAtmosphere(nextSnapshot.wave.danger);
-    if (nextSnapshot.runState !== prevState) {
+    view.updateFish(nextSnapshot);
+    if (nextSnapshot.runState !== prevState || nextSnapshot.isFishLocked !== prevFishLocked) {
       view.update(nextSnapshot);
     }
 
