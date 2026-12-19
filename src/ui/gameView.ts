@@ -1,17 +1,27 @@
 import type { RunSnapshot } from '../domain/runEngine';
 import type { AccentMode } from '../types';
+import { createMobileNotice } from './mobileNotice';
 
 export interface GameViewCallbacks {
   onRestart: () => void;
   onAccentModeChange?: (mode: AccentMode) => void;
+  onToggleMute: () => void;
 }
 
 export interface GameView {
   readonly canvas: HTMLCanvasElement;
   update(snapshot: RunSnapshot): void;
+  updateAtmosphere(danger: number): void;
+  setMuted(muted: boolean): void;
   setCapsLockActive(active: boolean): void;
   dispose(): void;
 }
+
+const ICON_SOUND_ON =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+
+const ICON_SOUND_OFF =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>';
 
 export function createGameView(
   container: HTMLElement,
@@ -73,6 +83,27 @@ export function createGameView(
     accentModeGroup.append(button);
   }
 
+  const muteButton = document.createElement('button');
+  muteButton.type = 'button';
+  muteButton.className = 'hud-button hud-mute-button';
+  muteButton.dataset.action = 'toggle-mute';
+
+  const applyMuteState = (muted: boolean): void => {
+    const label = muted ? 'Activar sonido' : 'Silenciar sonido';
+    muteButton.setAttribute('aria-pressed', String(muted));
+    muteButton.setAttribute('aria-label', label);
+    muteButton.title = label;
+    muteButton.dataset.muted = String(muted);
+    muteButton.innerHTML = muted ? ICON_SOUND_OFF : ICON_SOUND_ON;
+  };
+  applyMuteState(false);
+
+  const handleMuteClick = (): void => {
+    muteButton.blur();
+    callbacks.onToggleMute();
+  };
+  muteButton.addEventListener('click', handleMuteClick);
+
   const restartButton = document.createElement('button');
   restartButton.type = 'button';
   restartButton.className = 'hud-button';
@@ -86,7 +117,7 @@ export function createGameView(
   };
   restartButton.addEventListener('click', handleRestartClick);
 
-  hudControls.append(accentModeGroup, restartButton);
+  hudControls.append(accentModeGroup, muteButton, restartButton);
   hud.append(brand, hudControls);
 
   const stage = document.createElement('main');
@@ -138,8 +169,10 @@ export function createGameView(
 
   defeatSection.append(defeatTitle, defeatRestartButton);
 
+  const mobileNotice = createMobileNotice();
+
   overlay.append(hud, stage, defeatSection);
-  root.append(canvas, overlay);
+  root.append(canvas, overlay, mobileNotice.element);
   container.append(root);
 
   let lastErrorNonce = 0;
@@ -249,6 +282,18 @@ export function createGameView(
     streamEl.replaceChildren(fragment);
   };
 
+  let lastStormBand = '';
+
+  const updateAtmosphere = (danger: number): void => {
+    const clamped = Math.max(0, Math.min(1, danger));
+    root.style.setProperty('--storm-danger', clamped.toFixed(3));
+    const band = clamped >= 0.65 ? 'storm' : clamped >= 0.25 ? 'rising' : 'calm';
+    if (band !== lastStormBand) {
+      lastStormBand = band;
+      root.dataset.stormLevel = band;
+    }
+  };
+
   const update = (snapshot: RunSnapshot): void => {
     root.dataset.runState = snapshot.runState;
     root.dataset.activeAccentMode = snapshot.accentMode;
@@ -259,6 +304,7 @@ export function createGameView(
       button.setAttribute('aria-pressed', String(isSelected));
       button.classList.toggle('accent-mode-button--active', isSelected);
     }
+    updateAtmosphere(snapshot.wave.danger);
     renderWordStream(snapshot);
   };
 
@@ -273,14 +319,18 @@ export function createGameView(
         button.removeEventListener('click', handler);
       }
     }
+    muteButton.removeEventListener('click', handleMuteClick);
     restartButton.removeEventListener('click', handleRestartClick);
     defeatRestartButton.removeEventListener('click', handleDefeatRestartClick);
+    mobileNotice.dispose();
     root.remove();
   };
 
   return {
     canvas,
     update,
+    updateAtmosphere,
+    setMuted: applyMuteState,
     setCapsLockActive,
     dispose,
   };
