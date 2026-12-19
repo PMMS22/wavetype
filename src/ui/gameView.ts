@@ -450,8 +450,7 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
   let lastFishCursor = -1;
   let lastFishLocked = false;
   let lastFishPhase = '';
-  let lastFishLeft = '';
-  let lastFishTop = '';
+  let lastFishTransform = '';
 
   const updateFish = (snapshot: RunSnapshot): void => {
     const fish = snapshot.activeFish;
@@ -464,8 +463,7 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
       lastFishCursor = -1;
       lastFishLocked = false;
       lastFishPhase = '';
-      lastFishLeft = '';
-      lastFishTop = '';
+      lastFishTransform = '';
       return;
     }
 
@@ -475,15 +473,10 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
     const clampedX =
       fish.phase === 'fleeing' ? anchor.x : clamp(anchor.x, 96, Math.max(96, width - 96));
     const tagY = clamp(anchor.y - 52, 86, Math.max(86, height - 92));
-    const nextLeft = `${clampedX.toFixed(1)}px`;
-    const nextTop = `${tagY.toFixed(1)}px`;
-    if (nextLeft !== lastFishLeft) {
-      lastFishLeft = nextLeft;
-      fishTag.style.left = nextLeft;
-    }
-    if (nextTop !== lastFishTop) {
-      lastFishTop = nextTop;
-      fishTag.style.top = nextTop;
+    const nextTransform = `translate3d(${clampedX.toFixed(1)}px, ${tagY.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    if (nextTransform !== lastFishTransform) {
+      lastFishTransform = nextTransform;
+      fishTag.style.transform = nextTransform;
     }
 
     if (

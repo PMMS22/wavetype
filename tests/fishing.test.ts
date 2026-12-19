@@ -229,7 +229,7 @@ describe('Wavetype v2 fishing gameplay', () => {
       app.container.querySelector('[data-word-stream]')?.getAttribute('data-stream-paused'),
     ).toBe('true');
 
-    // Locked fish moves at ~70% speed
+    // Locked fish moves at ~60% speed
     const xBeforeLocked = app.waveRenderer.latestState?.fish?.xNorm ?? 0;
     app.clock.stepFrame(100);
     const dxLocked = Math.abs((app.waveRenderer.latestState?.fish?.xNorm ?? 0) - xBeforeLocked);
@@ -371,7 +371,7 @@ describe('Wavetype v2 fishing gameplay', () => {
   });
 
   it('unlocks cleanly with zero Mistake or Streak penalty when a locked fish escapes off-screen', () => {
-    // Low random rolls guarantee a fast first spawn (~4s) and fast Common fish (~4.85s -> ~6.9s locked)
+    // Low random rolls guarantee a fast first spawn (~4s) and fast Common fish (~6.85s -> ~11.4s locked)
     handle = mountTestApp({
       adapters: {
         random: { next: () => 0.05 },
@@ -389,7 +389,7 @@ describe('Wavetype v2 fishing gameplay', () => {
     const fish = advanceUntilFishSpawns(app);
 
     // Let the fish swim near the exit edge while player keeps typing Stream words
-    for (let i = 0; i < 35; i++) {
+    for (let i = 0; i < 50; i++) {
       if ((app.waveRenderer.latestState?.level ?? 0) > 0.4) {
         const w = app.getActiveWordText();
         app.typeText(`${w} `);
