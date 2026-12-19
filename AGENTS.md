@@ -6,7 +6,7 @@ Issues and specs are tracked in GitHub Issues (`PMMS22/wavetype`) using the `gh`
 
 ### Triage labels
 
-Default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+Triage roles map to GitHub labels in `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
