@@ -134,6 +134,19 @@ body,
   outline-offset: 2px;
 }
 
+.hud-mute-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+}
+
+.hud-mute-button[data-muted='true'] {
+  color: var(--text-muted);
+}
+
 .game-stage {
   display: flex;
   flex-direction: column;

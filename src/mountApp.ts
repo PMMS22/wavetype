@@ -5,8 +5,29 @@ import { createCanvasWaveRenderer } from './adapters/canvasWaveRenderer';
 import { createWebAudioAdapter } from './adapters/webAudioAdapter';
 import { normalizeKeyEvent } from './domain/orthography';
 import { createRunEngine } from './domain/runEngine';
-import type { AppAdapters, MountedApp, WaveVisualEvent } from './types';
+import type { AppAdapters, MountedApp, StorageAdapter, WaveVisualEvent } from './types';
 import { createGameView } from './ui/gameView';
+
+const MUTE_STORAGE_KEY = 'wavetype:muted';
+
+function readMutedPreference(storage: StorageAdapter, fallback: boolean): boolean {
+  try {
+    const raw = storage.getItem(MUTE_STORAGE_KEY);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeMutedPreference(storage: StorageAdapter, muted: boolean): void {
+  try {
+    storage.setItem(MUTE_STORAGE_KEY, String(muted));
+  } catch {
+    // Degrade gracefully when storage is unavailable
+  }
+}
 
 function resolveAdapters(overrides?: Partial<AppAdapters>): AppAdapters {
   return {
@@ -30,7 +51,24 @@ export function mountApp(
     syncUIAndWave();
   };
 
-  const view = createGameView(container, { onRestart: handleRestart });
+  let muted = readMutedPreference(adapters.storage, adapters.audio.isMuted());
+  adapters.audio.setMuted(muted);
+
+  const handleToggleMute = (): void => {
+    muted = !muted;
+    adapters.audio.setMuted(muted);
+    writeMutedPreference(adapters.storage, muted);
+    if (!muted) {
+      adapters.audio.unlock?.();
+    }
+    view.setMuted(muted);
+  };
+
+  const view = createGameView(container, {
+    onRestart: handleRestart,
+    onToggleMute: handleToggleMute,
+  });
+  view.setMuted(muted);
   adapters.waveRenderer.mount(view.canvas);
 
   const syncUIAndWave = (): void => {
@@ -41,6 +79,9 @@ export function mountApp(
 
   const unsubscribeEngine = engine.subscribe((event: WaveVisualEvent) => {
     adapters.waveRenderer.onEvent(event);
+    if (adapters.audio.isMuted()) {
+      return;
+    }
     switch (event.type) {
       case 'correctChar':
         adapters.audio.playKeystroke();
