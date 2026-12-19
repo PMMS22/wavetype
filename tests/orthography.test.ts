@@ -371,4 +371,264 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(app.getActiveCharElement()?.dataset.mistake).toBeUndefined();
     expect(app.getActiveCharElement()?.dataset.charKind).toBe('space');
   });
+
+  it('renders and focuses [data-typing-input] on desktop, restores focus after HUD/stage clicks, and skips focus on mobile notice', () => {
+    const app = setupWithWords(CAFE_AND_BEBE);
+
+    const input = app.container.querySelector<HTMLInputElement>('[data-typing-input]');
+    expect(input).toBeInstanceOf(HTMLInputElement);
+    expect(document.activeElement).toBe(input);
+
+    // Accent Mode toggle restores focus
+    const relaxedButton = app.container.querySelector<HTMLButtonElement>(
+      '[data-accent-mode="relaxed"]',
+    );
+    relaxedButton?.click();
+    expect(document.activeElement).toBe(input);
+
+    const strictButton = app.container.querySelector<HTMLButtonElement>(
+      '[data-accent-mode="strict"]',
+    );
+    strictButton?.click();
+    expect(document.activeElement).toBe(input);
+
+    // Mute button restores focus
+    const muteButton = app.container.querySelector<HTMLButtonElement>(
+      '[data-action="toggle-mute"]',
+    );
+    muteButton?.click();
+    expect(document.activeElement).toBe(input);
+
+    // Restart button restores focus
+    const restartButton = app.getRestartButton();
+    restartButton?.click();
+    expect(document.activeElement).toBe(input);
+
+    // Clicking the stage background restores focus
+    input?.blur();
+    expect(document.activeElement).not.toBe(input);
+    const stage = app.container.querySelector<HTMLElement>('[data-game-stage]');
+    stage?.click();
+    expect(document.activeElement).toBe(input);
+
+    app.cleanup();
+
+    // Mobile notice active: must NOT focus [data-typing-input]
+    const originalMatchMedia = window.matchMedia;
+    const mockMatchMedia = ((query: string) => ({
+      matches: query.includes('max-width: 768px'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+
+    try {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: mockMatchMedia,
+      });
+      const mobileApp = setupWithWords(CAFE_AND_BEBE);
+      const mobileInput = mobileApp.container.querySelector<HTMLInputElement>(
+        '[data-typing-input]',
+      );
+      expect(mobileInput).toBeInstanceOf(HTMLInputElement);
+      expect(document.activeElement).not.toBe(mobileInput);
+      mobileApp.cleanup();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
+
+  it('handles Firefox Linux/Wayland dead-key composition sequence on focused [data-typing-input] in Strict mode', () => {
+    const dispatchPlainInputChar = (input: HTMLInputElement, ch: string): void => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: ch, bubbles: true, cancelable: true }),
+      );
+      input.value += ch;
+      input.dispatchEvent(
+        new InputEvent('input', {
+          data: ch,
+          inputType: 'insertText',
+          isComposing: false,
+          bubbles: true,
+        }),
+      );
+    };
+
+    const dispatchFirefoxDeadKey = (
+      input: HTMLInputElement,
+      diacritic: string,
+      baseKey: string,
+      composed: string,
+    ): void => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Dead', code: 'Quote', bubbles: true }),
+      );
+      input.dispatchEvent(
+        new CompositionEvent('compositionstart', { data: '', bubbles: true }),
+      );
+      input.dispatchEvent(
+        new CompositionEvent('compositionupdate', { data: diacritic, bubbles: true }),
+      );
+      input.value = diacritic;
+      input.dispatchEvent(
+        new InputEvent('input', {
+          data: diacritic,
+          inputType: 'insertCompositionText',
+          isComposing: true,
+          bubbles: true,
+        }),
+      );
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: baseKey,
+          isComposing: true,
+          bubbles: true,
+        }),
+      );
+      input.dispatchEvent(
+        new CompositionEvent('compositionend', { data: '', bubbles: true }),
+      );
+      input.value = '';
+      input.dispatchEvent(
+        new InputEvent('input', {
+          data: '',
+          inputType: 'insertCompositionText',
+          isComposing: false,
+          bubbles: true,
+        }),
+      );
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Process',
+          keyCode: 229,
+          isComposing: false,
+          bubbles: true,
+        }),
+      );
+      input.value = composed;
+      input.dispatchEvent(
+        new InputEvent('input', {
+          data: composed,
+          inputType: 'insertText',
+          isComposing: false,
+          bubbles: true,
+        }),
+      );
+    };
+
+    const app = setupWithWords(CAFE_AND_BEBE);
+    const input = app.container.querySelector<HTMLInputElement>('[data-typing-input]');
+    expect(input).toBeInstanceOf(HTMLInputElement);
+    if (!(input instanceof HTMLInputElement)) {
+      throw new Error('Expected [data-typing-input] element');
+    }
+    expect(app.getActiveWordText()).toBe('café');
+
+    dispatchPlainInputChar(input, 'c');
+    dispatchPlainInputChar(input, 'a');
+    dispatchPlainInputChar(input, 'f');
+    dispatchFirefoxDeadKey(input, '´', 'e', 'é');
+
+    expect(app.audio.calls.mistakes).toBe(0);
+    expect(app.audio.calls.keystrokes).toBe(4);
+    expect(app.getActiveCharElement()?.dataset.charKind).toBe('space');
+
+    dispatchPlainInputChar(input, ' ');
+    expect(app.getActiveWordText()).toBe('bebé');
+    expect(app.audio.calls.mistakes).toBe(0);
+    expect(app.audio.calls.wordCompletions).toBe(1);
+
+    app.cleanup();
+
+    // Diaeresis 'ü' in 'pingüino'
+    const app2 = setupWithWords(PINGUINO_TARGET);
+    const diaeresisWord = advanceUntilWordWithChar(app2, 'ü');
+    expect(diaeresisWord).toBe('pingüino');
+    const input2 = app2.container.querySelector<HTMLInputElement>('[data-typing-input]');
+    expect(input2).toBeInstanceOf(HTMLInputElement);
+    if (!(input2 instanceof HTMLInputElement)) {
+      throw new Error('Expected [data-typing-input] element');
+    }
+
+    for (const ch of 'ping') {
+      dispatchPlainInputChar(input2, ch);
+    }
+    dispatchFirefoxDeadKey(input2, '¨', 'u', 'ü');
+    for (const ch of 'ino ') {
+      dispatchPlainInputChar(input2, ch);
+    }
+
+    expect(app2.audio.calls.mistakes).toBe(0);
+    expect(app2.getActiveWordText()).not.toBe('pingüino');
+  });
+
+  it('commits Chromium/macOS compositionend once when followed by trailing insertCompositionText and ignores paste', () => {
+    const app = setupWithWords(CAFE_AND_BEBE);
+    const input = app.container.querySelector<HTMLInputElement>('[data-typing-input]');
+    expect(input).toBeInstanceOf(HTMLInputElement);
+    if (!(input instanceof HTMLInputElement)) {
+      throw new Error('Expected [data-typing-input] element');
+    }
+    expect(app.getActiveWordText()).toBe('café');
+
+    // Paste must be ignored completely
+    input.value = 'café';
+    input.dispatchEvent(
+      new InputEvent('input', {
+        data: 'café',
+        inputType: 'insertFromPaste',
+        isComposing: false,
+        bubbles: true,
+      }),
+    );
+    expect(input.value).toBe('');
+    expect(app.waveRenderer.latestState?.runState).toBe('idle');
+    expect(app.audio.calls.keystrokes).toBe(0);
+    expect(app.audio.calls.mistakes).toBe(0);
+
+    // Type 'caf' via input
+    for (const ch of 'caf') {
+      input.value = ch;
+      input.dispatchEvent(
+        new InputEvent('input', {
+          data: ch,
+          inputType: 'insertText',
+          isComposing: false,
+          bubbles: true,
+        }),
+      );
+    }
+    expect(app.audio.calls.keystrokes).toBe(3);
+
+    // Chromium/macOS compositionend commits 'é', followed by a trailing insertCompositionText with data 'é'
+    input.dispatchEvent(
+      new CompositionEvent('compositionstart', { data: '', bubbles: true }),
+    );
+    input.value = 'é';
+    input.dispatchEvent(
+      new CompositionEvent('compositionend', { data: 'é', bubbles: true }),
+    );
+    input.dispatchEvent(
+      new InputEvent('input', {
+        data: 'é',
+        inputType: 'insertCompositionText',
+        isComposing: false,
+        bubbles: true,
+      }),
+    );
+
+    expect(app.audio.calls.mistakes).toBe(0);
+    expect(app.audio.calls.keystrokes).toBe(4);
+    expect(app.getActiveCharElement()?.dataset.charKind).toBe('space');
+  });
 });

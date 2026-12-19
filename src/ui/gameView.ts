@@ -12,10 +12,13 @@ export interface GameViewCallbacks {
 
 export interface GameView {
   readonly canvas: HTMLCanvasElement;
+  readonly typingInput: HTMLInputElement;
   update(snapshot: RunSnapshot): void;
   updateAtmosphere(danger: number): void;
   setMuted(muted: boolean): void;
   setCapsLockActive(active: boolean): void;
+  focusTypingInput(): void;
+  clearTypingInput(): void;
   isMobileNoticeActive(): boolean;
   dispose(): void;
 }
@@ -38,6 +41,17 @@ export function createGameView(
   canvas.className = 'wave-canvas';
   canvas.dataset.waveCanvas = '';
   canvas.setAttribute('aria-hidden', 'true');
+
+  const typingInput = document.createElement('input');
+  typingInput.type = 'text';
+  typingInput.className = 'typing-input';
+  typingInput.dataset.typingInput = '';
+  typingInput.autocomplete = 'off';
+  typingInput.setAttribute('autocorrect', 'off');
+  typingInput.setAttribute('autocapitalize', 'off');
+  typingInput.spellcheck = false;
+  typingInput.tabIndex = -1;
+  typingInput.setAttribute('aria-hidden', 'true');
 
   const overlay = document.createElement('div');
   overlay.className = 'game-overlay';
@@ -108,6 +122,7 @@ export function createGameView(
     const handler = (): void => {
       button.blur();
       callbacks.onAccentModeChange(option.mode);
+      focusTypingInput();
     };
     button.addEventListener('click', handler);
     accentModeButtons.set(option.mode, button);
@@ -133,6 +148,7 @@ export function createGameView(
   const handleMuteClick = (): void => {
     muteButton.blur();
     callbacks.onToggleMute();
+    focusTypingInput();
   };
   muteButton.addEventListener('click', handleMuteClick);
 
@@ -146,6 +162,7 @@ export function createGameView(
   const handleRestartClick = (): void => {
     restartButton.blur();
     callbacks.onRestart();
+    focusTypingInput();
   };
   restartButton.addEventListener('click', handleRestartClick);
 
@@ -181,8 +198,28 @@ export function createGameView(
 
   const mobileNotice = createMobileNotice();
 
+  const focusTypingInput = (): void => {
+    if (mobileNotice.isActive() || root.dataset.runState === 'ended') {
+      return;
+    }
+    typingInput.focus({ preventScroll: true });
+  };
+
+  const clearTypingInput = (): void => {
+    typingInput.value = '';
+  };
+
+  const handleRootClick = (event: MouseEvent): void => {
+    const target = event.target;
+    if (target instanceof Element && target.closest('button')) {
+      return;
+    }
+    focusTypingInput();
+  };
+  root.addEventListener('click', handleRootClick);
+
   overlay.append(hud, stage, resultsView.element);
-  root.append(canvas, overlay, mobileNotice.element);
+  root.append(canvas, typingInput, overlay, mobileNotice.element);
   container.append(root);
 
   let lastMistakeNonce = 0;
@@ -333,6 +370,7 @@ export function createGameView(
   };
 
   const dispose = (): void => {
+    root.removeEventListener('click', handleRootClick);
     for (const [mode, button] of accentModeButtons) {
       const handler = accentModeHandlers.get(mode);
       if (handler) {
@@ -348,10 +386,13 @@ export function createGameView(
 
   return {
     canvas,
+    typingInput,
     update,
     updateAtmosphere,
     setMuted: applyMuteState,
     setCapsLockActive,
+    focusTypingInput,
+    clearTypingInput,
     isMobileNoticeActive: () => mobileNotice.isActive(),
     dispose,
   };

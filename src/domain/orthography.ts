@@ -48,6 +48,21 @@ export function normalizeKeyEvent(event: KeyboardEvent): NormalizedKeyInput {
   return { kind: 'char', char: key };
 }
 
+/**
+ * Normalizes committed text from an editable input or compositionend event,
+ * dropping control characters and standalone dead-key diacritics.
+ */
+export function normalizeCommittedText(text: string): string[] {
+  const result: string[] = [];
+  for (const ch of Array.from(text.normalize('NFC'))) {
+    if (ch < ' ' || DEAD_KEY_VALUES.has(ch)) {
+      continue;
+    }
+    result.push(ch);
+  }
+  return result;
+}
+
 export function isCapsLockActive(event: KeyboardEvent): boolean {
   return (
     typeof event.getModifierState === 'function' && event.getModifierState('CapsLock')

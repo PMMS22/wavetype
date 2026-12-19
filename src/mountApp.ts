@@ -3,7 +3,11 @@ import { createBrowserRandom } from './adapters/browserRandom';
 import { createBrowserStorage, readStorageItem, writeStorageItem } from './adapters/browserStorage';
 import { createCanvasWaveRenderer } from './adapters/canvasWaveRenderer';
 import { createWebAudioAdapter } from './adapters/webAudioAdapter';
-import { isCapsLockActive, normalizeKeyEvent } from './domain/orthography';
+import {
+  isCapsLockActive,
+  normalizeCommittedText,
+  normalizeKeyEvent,
+} from './domain/orthography';
 import { createRunEngine } from './domain/runEngine';
 import type { AccentMode, AppAdapters, MountedApp, StorageAdapter, WaveVisualEvent } from './types';
 import { createGameView } from './ui/gameView';
@@ -39,14 +43,22 @@ export function mountApp(
   const adapters = resolveAdapters(adapterOverrides);
   const engine = createRunEngine(adapters.random, adapters.storage);
 
+  let isComposingInput = false;
+
   const handleRestart = (): void => {
+    isComposingInput = false;
+    view.clearTypingInput();
     engine.restart();
     syncUIAndWave();
+    view.focusTypingInput();
   };
 
   const handleAccentModeChange = (mode: AccentMode): void => {
+    isComposingInput = false;
+    view.clearTypingInput();
     engine.setAccentMode(mode);
     syncUIAndWave();
+    view.focusTypingInput();
   };
 
   let muted = readMutedPreference(adapters.storage, adapters.audio.isMuted());
@@ -60,6 +72,7 @@ export function mountApp(
       adapters.audio.unlock?.();
     }
     view.setMuted(muted);
+    view.focusTypingInput();
   };
 
   const view = createGameView(container, {
@@ -108,6 +121,62 @@ export function mountApp(
     }
   });
 
+  const submitCommittedText = (rawText: string): void => {
+    if (view.isMobileNoticeActive() || engine.getSnapshot().runState === 'ended') {
+      return;
+    }
+    const chars = normalizeCommittedText(rawText);
+    if (chars.length === 0) {
+      return;
+    }
+    adapters.audio.unlock?.();
+    for (const ch of chars) {
+      engine.handleCharInput(ch);
+      if (engine.getSnapshot().runState === 'ended') {
+        break;
+      }
+    }
+    syncUIAndWave();
+  };
+
+  const flushTypingInput = (fallbackData?: string | null): void => {
+    const value = view.typingInput.value;
+    view.clearTypingInput();
+    const text = value.length > 0 ? value : (fallbackData ?? '');
+    if (text.length > 0) {
+      submitCommittedText(text);
+    }
+  };
+
+  const handleCompositionStart = (): void => {
+    isComposingInput = true;
+  };
+
+  const handleCompositionEnd = (event: CompositionEvent): void => {
+    isComposingInput = false;
+    flushTypingInput(event.data);
+  };
+
+  const handleInput = (event: Event): void => {
+    if (view.isMobileNoticeActive() || engine.getSnapshot().runState === 'ended') {
+      view.clearTypingInput();
+      return;
+    }
+    const inputEvent = event as InputEvent;
+    if (isComposingInput || inputEvent.isComposing) {
+      return;
+    }
+    if (
+      inputEvent.inputType === 'insertFromPaste' ||
+      inputEvent.inputType === 'insertFromDrop'
+    ) {
+      view.clearTypingInput();
+      return;
+    }
+    const fallbackData = inputEvent.inputType === 'insertText' ? inputEvent.data : null;
+    flushTypingInput(fallbackData);
+  };
+
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (view.isMobileNoticeActive()) {
       return;
@@ -134,6 +203,10 @@ export function mountApp(
       return;
     }
 
+    if (event.target === view.typingInput) {
+      return;
+    }
+
     const normalized = normalizeKeyEvent(event);
     if (normalized.kind === 'ignore') {
       return;
@@ -146,6 +219,9 @@ export function mountApp(
     adapters.audio.unlock?.();
     engine.handleCharInput(normalized.char);
     syncUIAndWave();
+    if (!view.isMobileNoticeActive() && !(event.target instanceof HTMLButtonElement)) {
+      view.focusTypingInput();
+    }
   };
 
   const handleKeyUp = (event: KeyboardEvent): void => {
@@ -155,17 +231,33 @@ export function mountApp(
     view.setCapsLockActive(isCapsLockActive(event));
   };
 
+  const handleWindowFocus = (): void => {
+    if (view.isMobileNoticeActive() || engine.getSnapshot().runState === 'ended') {
+      return;
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLButtonElement && container.contains(active)) {
+      return;
+    }
+    view.focusTypingInput();
+  };
+
   const handleResize = (): void => {
     adapters.waveRenderer.resize?.();
     adapters.waveRenderer.render(engine.getSnapshot().wave);
   };
 
+  view.typingInput.addEventListener('compositionstart', handleCompositionStart);
+  view.typingInput.addEventListener('compositionend', handleCompositionEnd);
+  view.typingInput.addEventListener('input', handleInput);
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('focus', handleWindowFocus);
   window.addEventListener('resize', handleResize);
 
   // Initial paint at resting state
   syncUIAndWave();
+  view.focusTypingInput();
 
   let disposed = false;
   let lastFrameMs = adapters.clock.now();
@@ -196,8 +288,12 @@ export function mountApp(
       if (disposed) return;
       disposed = true;
       adapters.clock.cancelFrame(frameId);
+      view.typingInput.removeEventListener('compositionstart', handleCompositionStart);
+      view.typingInput.removeEventListener('compositionend', handleCompositionEnd);
+      view.typingInput.removeEventListener('input', handleInput);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('focus', handleWindowFocus);
       window.removeEventListener('resize', handleResize);
       unsubscribeEngine();
       adapters.waveRenderer.dispose();
