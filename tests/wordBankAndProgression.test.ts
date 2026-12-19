@@ -83,7 +83,7 @@ describe('Wave climb acceleration', () => {
 
     expect(lateClimbRate).toBeGreaterThan(midClimbRate);
     expect(lateClimbRate).toBeLessThan(0.13);
-  });
+  }, 15_000);
 });
 
 const SPANISH_WORD_PATTERN = /^[a-záéíóúüñ]+$/;

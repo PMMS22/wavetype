@@ -22,6 +22,27 @@ test('mounts canvas, stream, Strict mode default, and maintains typing input foc
   await expect(page.locator('[data-stream-line]')).toHaveCount(3);
   await expect(page.locator('[data-accent-mode="strict"]')).toHaveAttribute('aria-pressed', 'true');
 
+  // HUD stats pill stays horizontally centered above the Word Stream without overlapping controls or brand
+  const hudLayout = await page.evaluate(() => {
+    const stats = document.querySelector('[data-hud-stats]')?.getBoundingClientRect();
+    const stream = document.querySelector('[data-word-stream]')?.getBoundingClientRect();
+    const controls = document.querySelector('[data-hud-controls]')?.getBoundingClientRect();
+    const brand = document.querySelector('.hud-brand')?.getBoundingClientRect();
+    if (!stats || !stream || !controls || !brand) {
+      throw new Error('Missing HUD or stream elements');
+    }
+    const overlaps = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    return {
+      centerDelta: Math.abs((stats.left + stats.right) / 2 - (stream.left + stream.right) / 2),
+      overlapsControls: overlaps(stats, controls),
+      overlapsBrand: overlaps(stats, brand),
+    };
+  });
+  expect(hudLayout.centerDelta).toBeLessThanOrEqual(2);
+  expect(hudLayout.overlapsControls).toBe(false);
+  expect(hudLayout.overlapsBrand).toBe(false);
+
   const typingInput = page.locator('[data-typing-input]');
   await expect(typingInput).toBeFocused();
 

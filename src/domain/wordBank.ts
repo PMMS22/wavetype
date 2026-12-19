@@ -1,4 +1,5 @@
-import type { RandomAdapter } from '../types';
+import type { FishRarity, RandomAdapter } from '../types';
+import { LEGENDARY_FISH_WORDS } from './fishCatalog';
 import { clamp } from './math';
 
 export interface WordBankBand {
@@ -936,10 +937,36 @@ function selectBandIndex(weights: readonly number[], roll: number): number {
 
 export interface WordBank {
   nextWord(progress?: WordBankProgress): string;
+  nextFishWord(rarity: FishRarity): string;
 }
+
+const ACCENT_OR_ENE_RE = /[áéíóúüñ]/;
+
+function buildFishWordPools(): Readonly<Record<FishRarity, readonly string[]>> {
+  const simple = WORD_BANK_BANDS[0].words;
+  const everyday = WORD_BANK_BANDS[1].words;
+  const accented = WORD_BANK_BANDS[2].words;
+  const complex = WORD_BANK_BANDS[3].words;
+
+  const common = [
+    ...simple,
+    ...everyday.filter((word) => !ACCENT_OR_ENE_RE.test(word) && word.length <= 6),
+  ];
+  const rare = [
+    ...everyday.filter((word) => ACCENT_OR_ENE_RE.test(word)),
+    ...accented.filter((word) => ACCENT_OR_ENE_RE.test(word)),
+  ];
+  const epic = complex;
+  const legendary = LEGENDARY_FISH_WORDS;
+
+  return { common, rare, epic, legendary };
+}
+
+const FISH_WORD_POOLS = buildFishWordPools();
 
 export function createWordBank(random: RandomAdapter): WordBank {
   let previousWord: string | null = null;
+  let previousFishWord: string | null = null;
 
   return {
     nextWord(progress?: WordBankProgress): string {
@@ -955,6 +982,16 @@ export function createWordBank(random: RandomAdapter): WordBank {
       }
 
       previousWord = candidate;
+      return candidate;
+    },
+    nextFishWord(rarity: FishRarity): string {
+      const pool = FISH_WORD_POOLS[rarity];
+      const wordIndex = Math.floor(clamp(random.next(), 0, 0.999999999) * pool.length);
+      let candidate = pool[wordIndex];
+      if (candidate === previousFishWord && pool.length > 1) {
+        candidate = pool[(wordIndex + 1) % pool.length];
+      }
+      previousFishWord = candidate;
       return candidate;
     },
   };

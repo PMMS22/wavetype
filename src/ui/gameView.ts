@@ -1,6 +1,9 @@
+import { computeFishAnchor } from '../adapters/canvasWaveRenderer';
+import { FISH_RARITY_CONFIG, getFishSpecies } from '../domain/fishCatalog';
 import { clamp } from '../domain/math';
 import type { RunSnapshot } from '../domain/runEngine';
-import type { AccentMode } from '../types';
+import type { AccentMode, FishRarity, FishSpeciesId } from '../types';
+import { createCollectionView } from './collectionView';
 import { createMobileNotice } from './mobileNotice';
 import { createResultsView } from './resultsView';
 
@@ -14,7 +17,17 @@ export interface GameView {
   readonly canvas: HTMLCanvasElement;
   readonly typingInput: HTMLInputElement;
   update(snapshot: RunSnapshot): void;
+  updateFish(snapshot: RunSnapshot): void;
   updateAtmosphere(danger: number): void;
+  showFishCatchToast(
+    speciesId: FishSpeciesId,
+    rarity: FishRarity,
+    scoreAwarded: number,
+    isNewDiscovery: boolean,
+  ): void;
+  openCollection(): void;
+  closeCollection(): void;
+  isCollectionOpen(): boolean;
   setMuted(muted: boolean): void;
   setCapsLockActive(active: boolean): void;
   focusTypingInput(): void;
@@ -67,7 +80,7 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
 
   const createHudStat = (
     labelText: string,
-    dataAttr: 'hudScore' | 'hudStreak' | 'hudHighScore',
+    dataAttr: 'hudScore' | 'hudStreak' | 'hudCatches' | 'hudHighScore',
   ): { root: HTMLDivElement; value: HTMLSpanElement } => {
     const stat = document.createElement('div');
     stat.className = 'hud-stat';
@@ -87,8 +100,9 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
 
   const scoreStat = createHudStat('Puntuación', 'hudScore');
   const streakStat = createHudStat('Racha', 'hudStreak');
+  const catchesStat = createHudStat('Peces', 'hudCatches');
   const highScoreStat = createHudStat('Récord', 'hudHighScore');
-  hudStats.append(scoreStat.root, streakStat.root, highScoreStat.root);
+  hudStats.append(scoreStat.root, streakStat.root, catchesStat.root, highScoreStat.root);
 
   const hudControls = document.createElement('div');
   hudControls.className = 'hud-controls';
@@ -149,6 +163,19 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
   };
   muteButton.addEventListener('click', handleMuteClick);
 
+  const collectionButton = document.createElement('button');
+  collectionButton.type = 'button';
+  collectionButton.className = 'hud-button hud-collection-button';
+  collectionButton.dataset.action = 'open-collection';
+  collectionButton.setAttribute('aria-label', 'Abrir colección de peces');
+  collectionButton.textContent = 'Colección (0/12)';
+
+  const handleCollectionButtonClick = (): void => {
+    collectionButton.blur();
+    openCollection();
+  };
+  collectionButton.addEventListener('click', handleCollectionButtonClick);
+
   const restartButton = document.createElement('button');
   restartButton.type = 'button';
   restartButton.className = 'hud-button';
@@ -163,7 +190,7 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
   };
   restartButton.addEventListener('click', handleRestartClick);
 
-  hudControls.append(accentModeGroup, muteButton, restartButton);
+  hudControls.append(accentModeGroup, collectionButton, muteButton, restartButton);
   hud.append(brand, hudStats, hudControls);
 
   const stage = document.createElement('main');
@@ -203,12 +230,72 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
 
   stage.append(capsLockBadge, streamEl, startHint);
 
-  const resultsView = createResultsView(callbacks.onRestart);
+  const fishLayer = document.createElement('div');
+  fishLayer.className = 'fish-layer';
+  fishLayer.dataset.fishLayer = '';
+  fishLayer.setAttribute('aria-live', 'off');
+
+  const fishTag = document.createElement('div');
+  fishTag.className = 'fish-tag';
+  fishTag.dataset.fishTag = '';
+  fishTag.hidden = true;
+
+  const fishTagHeader = document.createElement('div');
+  fishTagHeader.className = 'fish-tag-header';
+
+  const fishNameEl = document.createElement('span');
+  fishNameEl.className = 'fish-tag-name';
+  fishNameEl.dataset.fishName = '';
+
+  const fishLockHint = document.createElement('span');
+  fishLockHint.className = 'fish-tag-lock-hint';
+  fishLockHint.dataset.fishLockHint = '';
+  fishLockHint.textContent = 'Tab';
+
+  fishTagHeader.append(fishNameEl, fishLockHint);
+
+  const fishWordEl = document.createElement('div');
+  fishWordEl.className = 'fish-tag-word';
+  fishWordEl.dataset.fishWordContainer = '';
+
+  fishTag.append(fishTagHeader, fishWordEl);
+  fishLayer.append(fishTag);
+
+  const fishToast = document.createElement('div');
+  fishToast.className = 'fish-toast';
+  fishToast.dataset.fishToast = '';
+  fishToast.setAttribute('role', 'status');
+  fishToast.setAttribute('aria-live', 'polite');
+
+  const handleToastAnimationEnd = (event: AnimationEvent): void => {
+    if (event.target === fishToast && event.animationName === 'fish-toast-pop') {
+      fishToast.classList.remove('fish-toast--visible');
+    }
+  };
+  fishToast.addEventListener('animationend', handleToastAnimationEnd);
+
+  const handleCollectionClose = (): void => {
+    focusTypingInput();
+  };
+  const collectionView = createCollectionView(handleCollectionClose);
+
+  const openCollection = (): void => {
+    if (root.dataset.runState === 'running') {
+      return;
+    }
+    collectionView.open();
+  };
+
+  const closeCollection = (): void => {
+    collectionView.close();
+  };
+
+  const resultsView = createResultsView(callbacks.onRestart, openCollection);
 
   const mobileNotice = createMobileNotice();
 
   const focusTypingInput = (): void => {
-    if (mobileNotice.isActive() || root.dataset.runState === 'ended') {
+    if (mobileNotice.isActive() || root.dataset.runState === 'ended' || collectionView.isOpen()) {
       return;
     }
     typingInput.focus({ preventScroll: true });
@@ -220,14 +307,17 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
 
   const handleRootClick = (event: MouseEvent): void => {
     const target = event.target;
-    if (target instanceof Element && target.closest('button')) {
+    if (
+      target instanceof Element &&
+      (target.closest('button') || target.closest('[data-collection-modal]'))
+    ) {
       return;
     }
     focusTypingInput();
   };
   root.addEventListener('click', handleRootClick);
 
-  overlay.append(hud, stage, resultsView.element);
+  overlay.append(hud, stage, fishLayer, fishToast, resultsView.element, collectionView.element);
   root.append(canvas, typingInput, overlay, mobileNotice.element);
   container.append(root);
 
@@ -356,15 +446,126 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
     }
   };
 
+  let lastFishId = '';
+  let lastFishCursor = -1;
+  let lastFishLocked = false;
+  let lastFishPhase = '';
+  let lastFishLeft = '';
+  let lastFishTop = '';
+
+  const updateFish = (snapshot: RunSnapshot): void => {
+    const fish = snapshot.activeFish;
+    if (!fish || snapshot.runState === 'ended') {
+      if (fishTag.hidden && lastFishId === '') {
+        return;
+      }
+      fishTag.hidden = true;
+      lastFishId = '';
+      lastFishCursor = -1;
+      lastFishLocked = false;
+      lastFishPhase = '';
+      lastFishLeft = '';
+      lastFishTop = '';
+      return;
+    }
+
+    const width = canvas.clientWidth || window.innerWidth || 1024;
+    const height = canvas.clientHeight || window.innerHeight || 720;
+    const anchor = computeFishAnchor(fish, width, height, snapshot.wave.level);
+    const clampedX =
+      fish.phase === 'fleeing' ? anchor.x : clamp(anchor.x, 96, Math.max(96, width - 96));
+    const tagY = clamp(anchor.y - 52, 86, Math.max(86, height - 92));
+    const nextLeft = `${clampedX.toFixed(1)}px`;
+    const nextTop = `${tagY.toFixed(1)}px`;
+    if (nextLeft !== lastFishLeft) {
+      lastFishLeft = nextLeft;
+      fishTag.style.left = nextLeft;
+    }
+    if (nextTop !== lastFishTop) {
+      lastFishTop = nextTop;
+      fishTag.style.top = nextTop;
+    }
+
+    if (
+      fish.id !== lastFishId ||
+      fish.cursorIndex !== lastFishCursor ||
+      fish.isLocked !== lastFishLocked ||
+      fish.phase !== lastFishPhase
+    ) {
+      fishTag.hidden = false;
+      fishTag.dataset.fishRarity = fish.rarity;
+      fishTag.dataset.fishSpecies = fish.speciesId;
+      fishTag.dataset.fishWord = fish.word;
+      fishTag.dataset.fishLocked = String(fish.isLocked);
+      fishTag.dataset.fishPhase = fish.phase;
+      fishTag.className = `fish-tag fish-tag--${fish.rarity}${fish.isLocked ? ' fish-tag--locked' : ''}${fish.phase === 'fleeing' ? ' fish-tag--fleeing' : ''}`;
+
+      lastFishId = fish.id;
+      lastFishCursor = fish.cursorIndex;
+      lastFishLocked = fish.isLocked;
+      lastFishPhase = fish.phase;
+
+      const species = getFishSpecies(fish.speciesId);
+      fishNameEl.textContent = species.name;
+      fishLockHint.textContent = fish.isLocked ? 'Fijado' : 'Tab';
+
+      const fragment = document.createDocumentFragment();
+      for (let i = 0; i < fish.word.length; i++) {
+        const ch = fish.word[i];
+        const span = document.createElement('span');
+        span.className = 'fish-char';
+        span.dataset.fishChar = ch;
+        span.textContent = ch;
+
+        if (fish.isLocked && i < fish.cursorIndex) {
+          span.dataset.fishCharState = 'correct';
+          span.classList.add('fish-char--correct');
+        } else if (fish.isLocked && i === fish.cursorIndex) {
+          span.dataset.fishCharState = 'active';
+          span.classList.add('fish-char--active');
+        } else {
+          span.dataset.fishCharState = 'pending';
+          span.classList.add('fish-char--pending');
+        }
+        fragment.append(span);
+      }
+      fishWordEl.replaceChildren(fragment);
+    }
+  };
+
+  const showFishCatchToast = (
+    speciesId: FishSpeciesId,
+    rarity: FishRarity,
+    scoreAwarded: number,
+    isNewDiscovery: boolean,
+  ): void => {
+    const species = getFishSpecies(speciesId);
+    const rarityCfg = FISH_RARITY_CONFIG[rarity];
+    fishToast.dataset.toastRarity = rarity;
+    fishToast.dataset.toastSpecies = speciesId;
+    fishToast.className = `fish-toast fish-toast--${rarity}`;
+
+    const label = isNewDiscovery ? ' ¡Nuevo!' : '';
+    fishToast.textContent = `+${scoreAwarded} · ${species.name} (${rarityCfg.label})${label}`;
+
+    void fishToast.offsetWidth;
+    fishToast.classList.add('fish-toast--visible');
+  };
+
   const update = (snapshot: RunSnapshot): void => {
     root.dataset.screen = snapshot.runState === 'ended' ? 'results' : 'game';
     root.dataset.runState = snapshot.runState;
     root.dataset.activeAccentMode = snapshot.accentMode;
+    streamEl.dataset.streamPaused = String(snapshot.isFishLocked);
     scoreStat.value.textContent = String(snapshot.scoring.score);
     streakStat.value.textContent = String(snapshot.scoring.streak);
+    catchesStat.value.textContent = String(snapshot.totalRunCatches);
     highScoreStat.value.textContent = String(snapshot.scoring.highScore);
+    collectionButton.textContent = `Colección (${snapshot.collection.discoveredCount}/${snapshot.collection.totalSpecies})`;
+    collectionButton.disabled = snapshot.runState === 'running';
     startHint.hidden = snapshot.runState !== 'idle';
     resultsView.update(snapshot);
+    collectionView.update(snapshot.collection);
     for (const [mode, button] of accentModeButtons) {
       const isSelected = snapshot.accentMode === mode;
       button.setAttribute('aria-pressed', String(isSelected));
@@ -372,6 +573,7 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
     }
     updateAtmosphere(snapshot.wave.danger);
     renderWordStream(snapshot);
+    updateFish(snapshot);
   };
 
   const setCapsLockActive = (active: boolean): void => {
@@ -380,6 +582,7 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
 
   const dispose = (): void => {
     streamLinesEl.removeEventListener('animationend', handleScrollAnimationEnd);
+    fishToast.removeEventListener('animationend', handleToastAnimationEnd);
     root.removeEventListener('click', handleRootClick);
     for (const [mode, button] of accentModeButtons) {
       const handler = accentModeHandlers.get(mode);
@@ -387,8 +590,10 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
         button.removeEventListener('click', handler);
       }
     }
+    collectionButton.removeEventListener('click', handleCollectionButtonClick);
     muteButton.removeEventListener('click', handleMuteClick);
     restartButton.removeEventListener('click', handleRestartClick);
+    collectionView.dispose();
     resultsView.dispose();
     mobileNotice.dispose();
     root.remove();
@@ -398,7 +603,12 @@ export function createGameView(container: HTMLElement, callbacks: GameViewCallba
     canvas,
     typingInput,
     update,
+    updateFish,
     updateAtmosphere,
+    showFishCatchToast,
+    openCollection,
+    closeCollection,
+    isCollectionOpen: () => collectionView.isOpen(),
     setMuted: applyMuteState,
     setCapsLockActive,
     focusTypingInput,

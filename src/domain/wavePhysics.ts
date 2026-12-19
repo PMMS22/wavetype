@@ -1,3 +1,5 @@
+import type { FishRarity } from '../types';
+import { FISH_RARITY_CONFIG } from './fishCatalog';
 import { clamp } from './math';
 
 export const WAVE_FLOOR = 0.15;
@@ -17,6 +19,7 @@ export interface WavePhysics {
   tick(dtMs: number, elapsedMs: number, wordsCompleted?: number): void;
   onCorrectChar(): void;
   onWordComplete(): void;
+  onFishCatch(rarity: FishRarity): void;
   onMistake(): void;
   reset(): void;
 }
@@ -47,6 +50,10 @@ export function createWavePhysics(): WavePhysics {
     },
     onWordComplete(): void {
       level = clamp(level - WAVE_WORD_COMPLETE_DIP, WAVE_FLOOR, WAVE_MAX);
+    },
+    onFishCatch(rarity: FishRarity): void {
+      const dip = FISH_RARITY_CONFIG[rarity].waveDip;
+      level = clamp(level - dip, WAVE_FLOOR, WAVE_MAX);
     },
     onMistake(): void {
       level = clamp(level + WAVE_MISTAKE_SURGE, WAVE_FLOOR, WAVE_MAX);

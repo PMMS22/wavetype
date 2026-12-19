@@ -256,7 +256,16 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
   });
 
   it('cleanly resets an active Run when switching Accent Mode and ignores clicking the active mode', () => {
-    const app = setupWithWords(CAFE_AND_BEBE);
+    const wordRandom = createWordRollRandom(CAFE_AND_BEBE);
+    let ignoreFishRolls = false;
+    handle = mountTestApp({
+      adapters: {
+        random: {
+          next: () => (ignoreFishRolls ? 0.5 : wordRandom.next()),
+        },
+      },
+    });
+    const app = handle;
 
     const strictButton = app.container.querySelector<HTMLButtonElement>(
       '[data-accent-mode="strict"]',
@@ -268,7 +277,9 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     // Start Run and let Wave climb
     expect(app.getActiveWordText()).toBe('café');
     app.typeText('caf');
+    ignoreFishRolls = true;
     app.clock.advance(4000);
+    ignoreFishRolls = false;
     expect(app.waveRenderer.latestState?.runState).toBe('running');
     const levelBeforeNoOp = app.waveRenderer.latestState?.level ?? 0;
     expect(levelBeforeNoOp).toBeGreaterThan(0.15);

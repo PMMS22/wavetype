@@ -12,7 +12,7 @@ Judgement-call standards for `/code-review`. Mechanical checks (linting, strict 
 
 ## Input & Orthography
 
-- Route typing input resolution through `WordTarget` (ADR-0002) rather than coupling the engine directly to the **Word Stream**.
+- Route typing input resolution through `WordTarget` (ADR-0004) rather than coupling the engine directly to the **Word Stream**.
 - Preserve the hidden focused `[data-typing-input]` composition pipeline (ADR-0003): do not simplify back to `window` `keydown`-only input, and never call `preventDefault()` on `Space` for `typingInput` during idle or active play.
 
 ## Domain Language & Copy

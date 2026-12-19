@@ -1,4 +1,4 @@
-import type { AudioAdapter } from '../types';
+import type { AudioAdapter, FishRarity } from '../types';
 
 type AudioContextConstructor = new () => AudioContext;
 
@@ -260,6 +260,59 @@ export function createWebAudioAdapter(): AudioAdapter {
 
       tone.start(now);
       tone.stop(now + 0.85);
+    },
+
+    playFishCatch(rarity: FishRarity): void {
+      const target = canPlay();
+      if (!target) return;
+      const { audioCtx, destination } = target;
+      const now = audioCtx.currentTime;
+
+      const notesByRarity: Readonly<Record<FishRarity, readonly number[]>> = {
+        common: [523.25, 659.25],
+        rare: [523.25, 659.25, 783.99],
+        epic: [523.25, 659.25, 783.99, 1046.5],
+        legendary: [523.25, 659.25, 783.99, 987.77, 1318.51],
+      };
+
+      const notes = notesByRarity[rarity];
+      notes.forEach((freq, idx) => {
+        const start = now + idx * 0.055;
+        const duration = rarity === 'legendary' ? 0.34 : 0.22;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = rarity === 'legendary' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.015, start + duration);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(0.065, start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        osc.connect(gain);
+        gain.connect(destination);
+        osc.start(start);
+        osc.stop(start + duration + 0.02);
+      });
+    },
+
+    playFishFlee(): void {
+      const target = canPlay();
+      if (!target) return;
+      const { audioCtx, destination } = target;
+      const now = audioCtx.currentTime;
+
+      // Soft descending water swoosh
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(190, now + 0.14);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.045, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(destination);
+      osc.start(now);
+      osc.stop(now + 0.18);
     },
 
     setMuted(next: boolean): void {

@@ -2,7 +2,7 @@
 
 Juego arcade de mecanografía en español en el navegador donde mantienes a raya una ola que sube continuamente escribiendo con rapidez y precisión.
 
-**Versión actual:** `v1.0.0` · **[Jugar en GitHub Pages](https://pmms22.github.io/wavetype/)**
+**Versión actual:** `v2.0.0` (en desarrollo) · **[Jugar en GitHub Pages](https://pmms22.github.io/wavetype/)**
 
 ## Cómo se juega
 
@@ -11,6 +11,13 @@ Juego arcade de mecanografía en español en el navegador donde mantienes a raya
 - Cada carácter correcto hace retroceder la ola; mientras tanto, el agua sube de forma continua cada vez más rápido.
 - Cada fallo bloquea el avance del cursor, impulsa la ola hacia arriba y reinicia la racha a cero.
 - Cuando el agua alcanza la parte superior (`¡La ola te ha alcanzado!`), se muestran la **Puntuación**, **WPM**, **Precisión** y **Racha máx.**, y puedes reiniciar al instante pulsando `Enter`, `Espacio` o el botón **Volver a jugar**.
+
+## Características de la v2.0.0
+
+- **Pesca mientras escribes:** durante una partida aparecen peces nadando bajo la superficie con una palabra encima. Pulsa `Tab` en cualquier momento para fijar un pez (tu progreso en el flujo principal queda en pausa sin perderse) y vuelve a pulsar `Tab` si quieres soltarlo.
+- **Captura y riesgo:** completar la última letra del pez (sin espacio final) otorga puntuación extra según rareza y racha, hace retroceder la ola y suma a la racha; un fallo al escribir un pez solo lo espanta sin penalizar la ola ni tu racha.
+- **4 rarezas y 12 especies:** **Común**, **Raro**, **Épico** y **Legendario** con siluetas procedurales propias en Canvas 2D y efectos de sonido diferenciados. En modo **Opcionales** solo aparecen peces **Comunes**; en **Estrictas** aparecen las cuatro rarezas.
+- **Colección persistente:** botón `Colección (X/12)` (disponible en reposo y resultados) con las 12 especies guardadas en `localStorage`, siluetas para las no descubiertas, contadores de capturas y aviso `¡Nuevo!` en la pantalla de resultados.
 
 ## Características de la v1.0.0
 
@@ -49,8 +56,8 @@ Documentación del proyecto:
 - [CODING_STANDARDS.md](CODING_STANDARDS.md) — estándares de código y límites arquitectónicos.
 - ADRs (decisiones de arquitectura):
   - [0001 — Vanilla TypeScript con renderizado híbrido Canvas 2D y DOM](docs/adr/0001-vanilla-ts-canvas-dom-hybrid.md)
-  - [0002 — Abstracción de entrada alrededor de `WordTarget`](docs/adr/0002-word-target-input-abstraction.md)
   - [0003 — Captura de teclas muertas mediante input oculto enfocado](docs/adr/0003-hidden-input-dead-key-composition.md)
+  - [0004 — Fijación manual con Tab para objetivos de peces](docs/adr/0004-manual-fish-target-lock.md)
 
 ## Despliegue
 

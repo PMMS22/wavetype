@@ -1,5 +1,33 @@
 import { clamp } from '../domain/math';
-import type { WaveRendererAdapter, WaveRenderState, WaveVisualEvent } from '../types';
+import type {
+  FishRarity,
+  FishRenderState,
+  WaveRendererAdapter,
+  WaveRenderState,
+  WaveVisualEvent,
+} from '../types';
+import { drawFishSpecies } from './canvasFishArt';
+
+const FISH_RARITY_GLOW_COLORS: Readonly<Record<FishRarity, RgbColor>> = {
+  common: { r: 165, g: 243, b: 252 },
+  rare: { r: 96, g: 165, b: 250 },
+  epic: { r: 192, g: 132, b: 252 },
+  legendary: { r: 253, g: 224, b: 71 },
+};
+
+export function computeFishAnchor(
+  fish: Pick<FishRenderState, 'xNorm' | 'depthNorm'>,
+  width: number,
+  height: number,
+  level: number,
+): { x: number; y: number } {
+  const surfaceY = height * (1 - clamp(level, 0, 1));
+  const minSubmergedOffset = 48;
+  const maxTravel = Math.max(0, Math.min(height - surfaceY - 110, 210));
+  const rawY = surfaceY + minSubmergedOffset + fish.depthNorm * maxTravel;
+  const y = clamp(rawY, Math.min(130, height * 0.5), Math.max(130, height - 52));
+  return { x: fish.xNorm * width, y };
+}
 
 interface RgbColor {
   r: number;
@@ -26,7 +54,7 @@ interface SplashDroplet {
   radius: number;
   life: number;
   maxLife: number;
-  tint: 'foam' | 'surge';
+  tint: 'foam' | 'surge' | FishRarity;
 }
 
 interface CloudBand {
@@ -558,6 +586,105 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     }
   };
 
+  const spawnFishCatchBurst = (rarity: FishRarity): void => {
+    if (width <= 0 || height <= 0) return;
+    const anchor = lastState.fish
+      ? computeFishAnchor(lastState.fish, width, height, displayLevel)
+      : { x: width * 0.5, y: height * (1 - clamp(displayLevel, 0, 1)) + 48 };
+    const count =
+      rarity === 'legendary' ? 28 : rarity === 'epic' ? 22 : rarity === 'rare' ? 18 : 14;
+    for (let i = 0; i < count; i++) {
+      splashSeedCounter++;
+      const angle = (i / count) * Math.PI * 2 + seededValue(splashSeedCounter * 3 + i) * 0.4;
+      const speed =
+        70 + seededValue(splashSeedCounter * 7 + i * 2) * (rarity === 'legendary' ? 220 : 150);
+      splashDroplets.push({
+        x: anchor.x,
+        y: anchor.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 65,
+        radius: 2.2 + seededValue(splashSeedCounter * 11 + i) * 3.8,
+        life: 0,
+        maxLife: 0.55 + seededValue(splashSeedCounter * 13 + i) * 0.45,
+        tint: rarity,
+      });
+    }
+    if (splashDroplets.length > 64) {
+      splashDroplets.splice(0, splashDroplets.length - 64);
+    }
+  };
+
+  const spawnFishFleeBubbles = (): void => {
+    if (width <= 0 || height <= 0 || !lastState.fish) return;
+    const anchor = computeFishAnchor(lastState.fish, width, height, displayLevel);
+    for (let i = 0; i < 8; i++) {
+      splashSeedCounter++;
+      splashDroplets.push({
+        x: anchor.x + (seededValue(splashSeedCounter + i) - 0.5) * 28,
+        y: anchor.y + (seededValue(splashSeedCounter * 2 + i) - 0.5) * 14,
+        vx: -lastState.fish.direction * (25 + seededValue(splashSeedCounter * 3 + i) * 55),
+        vy: -(45 + seededValue(splashSeedCounter * 5 + i) * 75),
+        radius: 2 + seededValue(splashSeedCounter * 7 + i) * 3,
+        life: 0,
+        maxLife: 0.35 + seededValue(splashSeedCounter * 9 + i) * 0.25,
+        tint: 'foam',
+      });
+    }
+    if (splashDroplets.length > 64) {
+      splashDroplets.splice(0, splashDroplets.length - 64);
+    }
+  };
+
+  const drawFish = (fish: FishRenderState, level: number): void => {
+    if (!ctx) return;
+    const anchor = computeFishAnchor(fish, width, height, level);
+    const bob = fish.phase === 'swimming' ? Math.sin(phase * 2.2 + fish.depthNorm * 6) * 5.5 : 0;
+    const cx = anchor.x;
+    const cy = anchor.y + bob;
+    const scale =
+      fish.rarity === 'legendary'
+        ? 1.28
+        : fish.rarity === 'epic'
+          ? 1.18
+          : fish.rarity === 'rare'
+            ? 1.1
+            : 1.02;
+
+    const glowColor = FISH_RARITY_GLOW_COLORS[fish.rarity];
+    const glowRadius = fish.isLocked ? 66 * scale : (fish.rarity === 'common' ? 38 : 52) * scale;
+    const glowAlpha = fish.isLocked
+      ? 0.42
+      : fish.rarity === 'legendary'
+        ? 0.34
+        : fish.rarity === 'epic'
+          ? 0.26
+          : fish.rarity === 'rare'
+            ? 0.18
+            : 0.1;
+
+    ctx.save();
+    const glowGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, glowRadius);
+    glowGrad.addColorStop(0, rgba(glowColor, glowAlpha));
+    glowGrad.addColorStop(1, rgba(glowColor, 0));
+    ctx.beginPath();
+    ctx.arc(cx, cy, glowRadius, 0, Math.PI * 2);
+    ctx.fillStyle = glowGrad;
+    ctx.fill();
+
+    if (fish.isLocked) {
+      const pulse = 1 + Math.sin(phase * 6) * 0.06;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 44 * scale * pulse, 28 * scale * pulse, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = rgba(glowColor, 0.85);
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
+
+    const swimSpeed = fish.phase === 'fleeing' ? 2.8 : fish.isLocked ? 0.85 : 1.1;
+    drawFishSpecies(ctx, fish.speciesId, cx, cy, scale, fish.direction, phase * swimSpeed);
+    ctx.restore();
+  };
+
   const drawSplashDroplets = (danger: number): void => {
     if (!ctx || splashDroplets.length === 0) return;
     const foamColor = lerpColor(SUNLIT_FOAM, STORM_FOAM, danger);
@@ -566,7 +693,12 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     for (const drop of splashDroplets) {
       const progress = drop.life / drop.maxLife;
       const alpha = clamp(1 - progress, 0, 1) * 0.9;
-      const color = drop.tint === 'surge' ? lerpColor(foamColor, SURGE_FOAM, 0.5) : foamColor;
+      let color = foamColor;
+      if (drop.tint === 'surge') {
+        color = lerpColor(foamColor, SURGE_FOAM, 0.5);
+      } else if (drop.tint !== 'foam') {
+        color = lerpColor(foamColor, FISH_RARITY_GLOW_COLORS[drop.tint], 0.78);
+      }
       ctx.beginPath();
       ctx.arc(drop.x, drop.y, Math.max(0.8, drop.radius * (1 - progress * 0.35)), 0, Math.PI * 2);
       ctx.fillStyle = rgba(color, alpha);
@@ -593,6 +725,11 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     drawWaveLayer(WAVE_LAYERS[3], surfaceY, danger);
     drawWaterReflections(surfaceY, danger);
     drawBubbles(surfaceY, danger);
+
+    // Swimming Fish target beneath the crest
+    if (state.fish) {
+      drawFish(state.fish, level);
+    }
 
     // Dynamic mistake splash spray above foreground crest
     drawSplashDroplets(danger);
@@ -658,6 +795,20 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
           break;
         case 'newHighScore':
           highScoreShimmer = 1.0;
+          break;
+        case 'fishCaught':
+          rippleImpulse = 1.0;
+          rippleProgress = 0;
+          surgeImpulse *= 0.35;
+          spawnFishCatchBurst(event.rarity);
+          break;
+        case 'fishSpooked':
+          spawnFishFleeBubbles();
+          break;
+        case 'fishSpawned':
+        case 'fishLocked':
+        case 'fishUnlocked':
+        case 'fishEscaped':
           break;
         case 'runReset':
           surgeImpulse = 0;
