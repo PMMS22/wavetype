@@ -2,9 +2,11 @@ import type {
   AccentMode,
   RandomAdapter,
   RunState,
+  StorageAdapter,
   WaveRenderState,
   WaveVisualEvent,
 } from '../types';
+import { createScoring, type ScoringSnapshot } from './scoring';
 import { createWavePhysics } from './wavePhysics';
 import { createWordBank } from './wordBank';
 import { createWordStream, type WordStreamSnapshot } from './wordStream';
@@ -18,6 +20,7 @@ export interface RunSnapshot {
   readonly stream: WordStreamSnapshot;
   readonly errorActive: boolean;
   readonly errorNonce: number;
+  readonly scoring: ScoringSnapshot;
 }
 
 export interface RunEngine {
@@ -29,7 +32,10 @@ export interface RunEngine {
   subscribe(listener: (event: WaveVisualEvent) => void): () => void;
 }
 
-export function createRunEngine(random: RandomAdapter): RunEngine {
+export function createRunEngine(
+  random: RandomAdapter,
+  storage?: StorageAdapter,
+): RunEngine {
   let runState: RunState = 'idle';
   let accentMode: AccentMode = 'strict';
   let elapsedMs = 0;
@@ -41,6 +47,7 @@ export function createRunEngine(random: RandomAdapter): RunEngine {
   const wordStream = createWordStream(wordBank, () => ({ elapsedMs, wordsCompleted }));
   const targetResolver = createStreamTargetResolver(() => wordStream.getActiveTarget());
   const wavePhysics = createWavePhysics();
+  const scoring = createScoring(storage, 'strict');
   const listeners = new Set<(event: WaveVisualEvent) => void>();
 
   const emit = (event: WaveVisualEvent): void => {
@@ -60,6 +67,7 @@ export function createRunEngine(random: RandomAdapter): RunEngine {
     if (runState === 'ended') return;
     runState = 'ended';
     errorActive = false;
+    scoring.onRunEnded(accentMode, elapsedMs);
     emit({ type: 'runEnded' });
   };
 
@@ -73,6 +81,7 @@ export function createRunEngine(random: RandomAdapter): RunEngine {
         stream: wordStream.getSnapshot(),
         errorActive,
         errorNonce,
+        scoring: scoring.getSnapshot(elapsedMs),
       };
     },
     handleCharInput(char: string): void {
@@ -91,18 +100,21 @@ export function createRunEngine(random: RandomAdapter): RunEngine {
       switch (result.kind) {
         case 'charMatch':
           errorActive = false;
+          scoring.onCorrectChar();
           wavePhysics.onCorrectChar();
           emit({ type: 'correctChar' });
           break;
         case 'wordComplete':
           errorActive = false;
           wordsCompleted++;
+          scoring.onWordComplete(result.word, result.flawless);
           wavePhysics.onWordComplete();
           emit({ type: 'wordCompleted' });
           break;
         case 'mistake':
           errorActive = true;
           errorNonce++;
+          scoring.onMistake();
           wavePhysics.onMistake();
           emit({ type: 'mistake' });
           if (wavePhysics.isSubmerged()) {
@@ -129,6 +141,7 @@ export function createRunEngine(random: RandomAdapter): RunEngine {
       wavePhysics.reset();
       wordStream.reset({ elapsedMs: 0, wordsCompleted: 0 });
       targetResolver.clearLock();
+      scoring.reset(accentMode);
       emit({ type: 'runReset' });
     },
     setAccentMode(mode: AccentMode): void {

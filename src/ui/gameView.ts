@@ -1,6 +1,7 @@
 import type { RunSnapshot } from '../domain/runEngine';
 import type { AccentMode } from '../types';
 import { createMobileNotice } from './mobileNotice';
+import { createResultsView } from './resultsView';
 
 export interface GameViewCallbacks {
   onRestart: () => void;
@@ -46,6 +47,35 @@ export function createGameView(
   const brand = document.createElement('div');
   brand.className = 'hud-brand';
   brand.textContent = 'wavetype';
+
+  const hudStats = document.createElement('div');
+  hudStats.className = 'hud-stats';
+  hudStats.dataset.hudStats = '';
+
+  const createHudStat = (
+    labelText: string,
+    dataAttr: 'hudScore' | 'hudStreak' | 'hudHighScore',
+  ): { root: HTMLDivElement; value: HTMLSpanElement } => {
+    const stat = document.createElement('div');
+    stat.className = 'hud-stat';
+
+    const label = document.createElement('span');
+    label.className = 'hud-stat-label';
+    label.textContent = labelText;
+
+    const value = document.createElement('span');
+    value.className = 'hud-stat-value';
+    value.dataset[dataAttr] = '';
+    value.textContent = '0';
+
+    stat.append(label, value);
+    return { root: stat, value };
+  };
+
+  const scoreStat = createHudStat('Puntuación', 'hudScore');
+  const streakStat = createHudStat('Racha', 'hudStreak');
+  const highScoreStat = createHudStat('Récord', 'hudHighScore');
+  hudStats.append(scoreStat.root, streakStat.root, highScoreStat.root);
 
   const hudControls = document.createElement('div');
   hudControls.className = 'hud-controls';
@@ -118,7 +148,7 @@ export function createGameView(
   restartButton.addEventListener('click', handleRestartClick);
 
   hudControls.append(accentModeGroup, muteButton, restartButton);
-  hud.append(brand, hudControls);
+  hud.append(brand, hudStats, hudControls);
 
   const stage = document.createElement('main');
   stage.className = 'game-stage';
@@ -145,33 +175,11 @@ export function createGameView(
 
   stage.append(capsLockBadge, streamEl, startHint);
 
-  const defeatSection = document.createElement('section');
-  defeatSection.className = 'defeat-panel';
-  defeatSection.dataset.defeat = '';
-  defeatSection.setAttribute('aria-live', 'polite');
-  defeatSection.hidden = true;
-
-  const defeatTitle = document.createElement('h2');
-  defeatTitle.className = 'defeat-title';
-  defeatTitle.textContent = '¡La ola te ha alcanzado!';
-
-  const defeatRestartButton = document.createElement('button');
-  defeatRestartButton.type = 'button';
-  defeatRestartButton.className = 'defeat-restart-button';
-  defeatRestartButton.dataset.action = 'restart';
-  defeatRestartButton.textContent = 'Volver a jugar';
-
-  const handleDefeatRestartClick = (): void => {
-    defeatRestartButton.blur();
-    callbacks.onRestart();
-  };
-  defeatRestartButton.addEventListener('click', handleDefeatRestartClick);
-
-  defeatSection.append(defeatTitle, defeatRestartButton);
+  const resultsView = createResultsView(callbacks.onRestart);
 
   const mobileNotice = createMobileNotice();
 
-  overlay.append(hud, stage, defeatSection);
+  overlay.append(hud, stage, resultsView.element);
   root.append(canvas, overlay, mobileNotice.element);
   container.append(root);
 
@@ -295,10 +303,14 @@ export function createGameView(
   };
 
   const update = (snapshot: RunSnapshot): void => {
+    root.dataset.screen = snapshot.runState === 'ended' ? 'results' : 'game';
     root.dataset.runState = snapshot.runState;
     root.dataset.activeAccentMode = snapshot.accentMode;
+    scoreStat.value.textContent = String(snapshot.scoring.score);
+    streakStat.value.textContent = String(snapshot.scoring.streak);
+    highScoreStat.value.textContent = String(snapshot.scoring.highScore);
     startHint.hidden = snapshot.runState !== 'idle';
-    defeatSection.hidden = snapshot.runState !== 'ended';
+    resultsView.update(snapshot);
     for (const [mode, button] of accentModeButtons) {
       const isSelected = snapshot.accentMode === mode;
       button.setAttribute('aria-pressed', String(isSelected));
@@ -321,7 +333,7 @@ export function createGameView(
     }
     muteButton.removeEventListener('click', handleMuteClick);
     restartButton.removeEventListener('click', handleRestartClick);
-    defeatRestartButton.removeEventListener('click', handleDefeatRestartClick);
+    resultsView.dispose();
     mobileNotice.dispose();
     root.remove();
   };
