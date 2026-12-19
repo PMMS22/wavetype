@@ -1,3 +1,4 @@
+import { WORD_BANK_BANDS } from '../../src/domain/wordBank';
 import { mountApp } from '../../src/mountApp';
 import type {
   AppAdapters,
@@ -10,6 +11,46 @@ import type {
   WaveRenderState,
   WaveVisualEvent,
 } from '../../src/types';
+
+export interface BandWordTarget {
+  bandIndex: number;
+  word: string;
+}
+
+/**
+ * System-boundary RandomAdapter that yields deterministic [0, 1) rolls
+ * landing on real entries from the actual Word Bank (zero module mocking).
+ */
+export function createWordRollRandom(
+  targets: readonly BandWordTarget[],
+  getBandRoll: (target: BandWordTarget) => number = (target) =>
+    target.bandIndex === 0 ? 0.0 : 0.9,
+): RandomAdapter {
+  let targetIdx = 0;
+  let expectingWordRoll = false;
+  let currentTarget: BandWordTarget = targets[0];
+
+  return {
+    next(): number {
+      if (!expectingWordRoll) {
+        currentTarget = targets[targetIdx % targets.length];
+        targetIdx++;
+        expectingWordRoll = true;
+        return getBandRoll(currentTarget);
+      }
+
+      expectingWordRoll = false;
+      const words = WORD_BANK_BANDS[currentTarget.bandIndex].words;
+      const idx = words.indexOf(currentTarget.word);
+      if (idx === -1) {
+        throw new Error(
+          `Word '${currentTarget.word}' not found in band ${currentTarget.bandIndex}`,
+        );
+      }
+      return (idx + 0.5) / words.length;
+    },
+  };
+}
 
 export interface FakeClock extends ClockAdapter {
   advance(ms: number, frameStepMs?: number): void;

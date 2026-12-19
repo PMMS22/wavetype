@@ -1,3 +1,4 @@
+import { clamp } from '../domain/math';
 import type { RunSnapshot } from '../domain/runEngine';
 import type { AccentMode } from '../types';
 import { createMobileNotice } from './mobileNotice';
@@ -5,7 +6,7 @@ import { createResultsView } from './resultsView';
 
 export interface GameViewCallbacks {
   onRestart: () => void;
-  onAccentModeChange?: (mode: AccentMode) => void;
+  onAccentModeChange: (mode: AccentMode) => void;
   onToggleMute: () => void;
 }
 
@@ -15,6 +16,7 @@ export interface GameView {
   updateAtmosphere(danger: number): void;
   setMuted(muted: boolean): void;
   setCapsLockActive(active: boolean): void;
+  isMobileNoticeActive(): boolean;
   dispose(): void;
 }
 
@@ -105,7 +107,7 @@ export function createGameView(
 
     const handler = (): void => {
       button.blur();
-      callbacks.onAccentModeChange?.(option.mode);
+      callbacks.onAccentModeChange(option.mode);
     };
     button.addEventListener('click', handler);
     accentModeButtons.set(option.mode, button);
@@ -183,11 +185,37 @@ export function createGameView(
   root.append(canvas, overlay, mobileNotice.element);
   container.append(root);
 
-  let lastErrorNonce = 0;
+  let lastMistakeNonce = 0;
   let lastScrollCount = 0;
 
+  const applyCharState = (
+    el: HTMLSpanElement,
+    isCompleted: boolean,
+    isActive: boolean,
+    mistakeActive: boolean,
+    shouldPulseMistake: boolean,
+  ): void => {
+    if (isCompleted) {
+      el.dataset.charState = 'correct';
+      el.classList.add('char--correct');
+    } else if (isActive) {
+      el.dataset.charState = 'active';
+      el.classList.add('char--active');
+      if (mistakeActive) {
+        el.dataset.mistake = 'true';
+        el.classList.add('char--mistake');
+        if (shouldPulseMistake) {
+          el.classList.add('char--shake');
+        }
+      }
+    } else {
+      el.dataset.charState = 'pending';
+      el.classList.add('char--pending');
+    }
+  };
+
   const renderWordStream = (snapshot: RunSnapshot): void => {
-    const { stream, errorActive, errorNonce } = snapshot;
+    const { stream, mistakeActive, mistakeNonce } = snapshot;
 
     streamEl.dataset.scrollCount = String(stream.scrollCount);
     if (stream.scrollCount > lastScrollCount) {
@@ -201,8 +229,8 @@ export function createGameView(
     }
 
     const fragment = document.createDocumentFragment();
-    const shouldPulseError = errorActive && errorNonce > lastErrorNonce;
-    lastErrorNonce = errorNonce;
+    const shouldPulseMistake = mistakeActive && mistakeNonce > lastMistakeNonce;
+    lastMistakeNonce = mistakeNonce;
 
     stream.lines.forEach((line, lineIdx) => {
       const lineEl = document.createElement('div');
@@ -232,23 +260,13 @@ export function createGameView(
           charEl.dataset.char = ch;
           charEl.textContent = ch;
 
-          if (wordSnap.isCompleted || (wordSnap.isActive && charIdx < wordSnap.cursorIndex)) {
-            charEl.dataset.charState = 'correct';
-            charEl.classList.add('char--correct');
-          } else if (wordSnap.isActive && charIdx === wordSnap.cursorIndex) {
-            charEl.dataset.charState = 'active';
-            charEl.classList.add('char--active');
-            if (errorActive) {
-              charEl.dataset.error = 'true';
-              charEl.classList.add('char--error');
-              if (shouldPulseError) {
-                charEl.classList.add('char--shake');
-              }
-            }
-          } else {
-            charEl.dataset.charState = 'pending';
-            charEl.classList.add('char--pending');
-          }
+          applyCharState(
+            charEl,
+            wordSnap.isCompleted || (wordSnap.isActive && charIdx < wordSnap.cursorIndex),
+            wordSnap.isActive && charIdx === wordSnap.cursorIndex,
+            mistakeActive,
+            shouldPulseMistake,
+          );
 
           wordEl.append(charEl);
         }
@@ -260,23 +278,13 @@ export function createGameView(
           spaceEl.dataset.charKind = 'space';
           spaceEl.textContent = '\u00a0';
 
-          if (wordSnap.isCompleted) {
-            spaceEl.dataset.charState = 'correct';
-            spaceEl.classList.add('char--correct');
-          } else if (wordSnap.isActive && wordSnap.isAtWordEnd) {
-            spaceEl.dataset.charState = 'active';
-            spaceEl.classList.add('char--active');
-            if (errorActive) {
-              spaceEl.dataset.error = 'true';
-              spaceEl.classList.add('char--error');
-              if (shouldPulseError) {
-                spaceEl.classList.add('char--shake');
-              }
-            }
-          } else {
-            spaceEl.dataset.charState = 'pending';
-            spaceEl.classList.add('char--pending');
-          }
+          applyCharState(
+            spaceEl,
+            wordSnap.isCompleted,
+            wordSnap.isActive && wordSnap.isAtWordEnd,
+            mistakeActive,
+            shouldPulseMistake,
+          );
 
           wordEl.append(spaceEl);
         }
@@ -293,7 +301,7 @@ export function createGameView(
   let lastStormBand = '';
 
   const updateAtmosphere = (danger: number): void => {
-    const clamped = Math.max(0, Math.min(1, danger));
+    const clamped = clamp(danger, 0, 1);
     root.style.setProperty('--storm-danger', clamped.toFixed(3));
     const band = clamped >= 0.65 ? 'storm' : clamped >= 0.25 ? 'rising' : 'calm';
     if (band !== lastStormBand) {
@@ -344,6 +352,7 @@ export function createGameView(
     updateAtmosphere,
     setMuted: applyMuteState,
     setCapsLockActive,
+    isMobileNoticeActive: () => mobileNotice.isActive(),
     dispose,
   };
 }

@@ -1,6 +1,6 @@
 import { createBrowserClock } from './adapters/browserClock';
 import { createBrowserRandom } from './adapters/browserRandom';
-import { createBrowserStorage } from './adapters/browserStorage';
+import { createBrowserStorage, readStorageItem, writeStorageItem } from './adapters/browserStorage';
 import { createCanvasWaveRenderer } from './adapters/canvasWaveRenderer';
 import { createWebAudioAdapter } from './adapters/webAudioAdapter';
 import { isCapsLockActive, normalizeKeyEvent } from './domain/orthography';
@@ -12,22 +12,14 @@ const MUTE_STORAGE_KEY = 'wavetype:muted';
 const RESULTS_RESTART_GUARD_MS = 500;
 
 function readMutedPreference(storage: StorageAdapter, fallback: boolean): boolean {
-  try {
-    const raw = storage.getItem(MUTE_STORAGE_KEY);
-    if (raw === 'true') return true;
-    if (raw === 'false') return false;
-    return fallback;
-  } catch {
-    return fallback;
-  }
+  const raw = readStorageItem(storage, MUTE_STORAGE_KEY);
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  return fallback;
 }
 
 function writeMutedPreference(storage: StorageAdapter, muted: boolean): void {
-  try {
-    storage.setItem(MUTE_STORAGE_KEY, String(muted));
-  } catch {
-    // Degrade gracefully when storage is unavailable
-  }
+  writeStorageItem(storage, MUTE_STORAGE_KEY, String(muted));
 }
 
 function resolveAdapters(overrides?: Partial<AppAdapters>): AppAdapters {
@@ -110,12 +102,16 @@ export function mountApp(
         adapters.audio.playDefeat();
         break;
       case 'runStarted':
+      case 'newHighScore':
       case 'runReset':
         break;
     }
   });
 
   const handleKeyDown = (event: KeyboardEvent): void => {
+    if (view.isMobileNoticeActive()) {
+      return;
+    }
     view.setCapsLockActive(isCapsLockActive(event));
 
     if (event.key === 'Escape') {
@@ -127,7 +123,11 @@ export function mountApp(
     if (engine.getSnapshot().runState === 'ended') {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        if (endedAtMs !== null && adapters.clock.now() - endedAtMs >= RESULTS_RESTART_GUARD_MS) {
+        if (
+          !event.repeat &&
+          endedAtMs !== null &&
+          adapters.clock.now() - endedAtMs >= RESULTS_RESTART_GUARD_MS
+        ) {
           handleRestart();
         }
       }
@@ -149,6 +149,9 @@ export function mountApp(
   };
 
   const handleKeyUp = (event: KeyboardEvent): void => {
+    if (view.isMobileNoticeActive()) {
+      return;
+    }
     view.setCapsLockActive(isCapsLockActive(event));
   };
 

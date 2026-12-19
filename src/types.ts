@@ -40,6 +40,7 @@ export type WaveVisualEvent =
   | { type: 'wordCompleted' }
   | { type: 'runStarted' }
   | { type: 'runEnded' }
+  | { type: 'newHighScore' }
   | { type: 'runReset' };
 
 export interface WaveRendererAdapter {

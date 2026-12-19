@@ -1,4 +1,5 @@
 import type { RandomAdapter } from '../types';
+import { clamp } from './math';
 
 export interface WordBankBand {
   readonly id: 'simple' | 'everyday' | 'accented' | 'complex';
@@ -12,10 +13,10 @@ export interface WordBankProgress {
 
 /**
  * Curated offline Spanish Word Bank organized into four distinct difficulty bands:
- * 0: simple   — 3–5 letters, plain Spanish alphabet (no accents, ñ, or ü)
- * 1: everyday — 5–7 letters, mostly plain words with an approachable share of accents and ñ
- * 2: accented — 6–9 letters, majority carrying Spanish accents or ñ
- * 3: complex  — 8–14 letters, all carrying accents, ñ, or ü
+ * 0: simple   — 210 words, 3–5 letters, plain Spanish alphabet (no accents, ñ, or ü)
+ * 1: everyday — 210 words, 4–7 letters, 140 plain + 70 carrying accents or ñ
+ * 2: accented — 210 words, 5–9 letters, 60 plain + 150 carrying accents or ñ
+ * 3: complex  — 212 words, 7–12 letters, all carrying accents, ñ, or ü
  */
 export const WORD_BANK_BANDS: readonly WordBankBand[] = [
   {
@@ -66,7 +67,7 @@ export const WORD_BANK_BANDS: readonly WordBankBand[] = [
       'hormiga', 'abeja', 'grillo', 'caracol', 'almeja', 'pulpo', 'familia', 'madre', 'padre', 'hermano',
       'abuelo', 'abuela', 'amigo', 'amiga', 'vecino', 'maestro', 'alumno', 'artista', 'pintor', 'actor',
       'piloto', 'planeta', 'cometa', 'galaxia', 'glaciar', 'pradera', 'laguna', 'arroyo', 'cascada', 'verano',
-      // Accented & ñ 5–7 letters (70)
+      // Accented & ñ 4–7 letters (70)
       'árbol', 'sueño', 'niño', 'niña', 'baño', 'daño', 'paño', 'leña', 'peña', 'puño',
       'café', 'sofá', 'bebé', 'mamá', 'papá', 'menú', 'rubí', 'maní', 'bambú', 'iglú',
       'fácil', 'ágil', 'útil', 'débil', 'móvil', 'hábil', 'dócil', 'lápiz', 'túnel', 'ángel',
@@ -79,16 +80,16 @@ export const WORD_BANK_BANDS: readonly WordBankBand[] = [
   {
     id: 'accented',
     words: [
-      // Plain 6–9 letters (60)
+      // Plain 7–9 letters (60)
       'aventura', 'carretera', 'ceremonia', 'chocolate', 'cocinero', 'columna', 'comercio', 'concurso',
       'confianza', 'consejero', 'contraste', 'cosecha', 'cristal', 'cuaderno', 'cuchillo', 'deporte',
       'descanso', 'destino', 'diamante', 'ejemplo', 'elefante', 'embajada', 'encuentro', 'equipaje',
       'escenario', 'esmeralda', 'esperanza', 'estrecho', 'festival', 'fortaleza', 'frontera', 'gabinete',
       'guitarra', 'herencia', 'hermoso', 'historia', 'hospital', 'imprenta', 'incendio', 'invitado',
       'juventud', 'laberinto', 'libertad', 'linterna', 'maravilla', 'medicina', 'mensajero', 'mochila',
-      'monumento', 'navidad', 'castillo', 'alfombra', 'almohada', 'almuerzo', 'merienda', 'espinaca',
+      'monumento', 'tormenta', 'castillo', 'alfombra', 'almohada', 'almuerzo', 'merienda', 'espinaca',
       'calabaza', 'zanahoria', 'cangrejo', 'mariposa',
-      // Accented & ñ 6–9 letters (150)
+      // Accented & ñ 5–8 letters (150)
       'montaña', 'corazón', 'canción', 'océano', 'lámpara', 'brújula', 'pequeño', 'campaña', 'estación', 'teléfono',
       'película', 'difícil', 'próximo', 'líquido', 'público', 'técnico', 'químico', 'trágico', 'tópico', 'válido',
       'clásico', 'lógico', 'cómico', 'típico', 'mínimo', 'máximo', 'último', 'íntimo', 'óptimo', 'frágil',
@@ -109,7 +110,7 @@ export const WORD_BANK_BANDS: readonly WordBankBand[] = [
   {
     id: 'complex',
     words: [
-      // Long 8–14 letter words — 100% carrying accents, ñ, or ü (210)
+      // Long 7–12 letter words — 100% carrying accents, ñ, or ü (212)
       'imaginación', 'civilización', 'observación', 'comunicación', 'construcción', 'destrucción', 'producción', 'protección',
       'colección', 'selección', 'descripción', 'inscripción', 'generación', 'celebración', 'preparación', 'reparación',
       'operación', 'explicación', 'aplicación', 'publicación', 'navegación', 'conversación', 'decoración', 'respiración',
@@ -151,14 +152,7 @@ const BAND_WEIGHT_KEYFRAMES: readonly { progress: number; weights: readonly numb
 const PROGRESS_TIME_HORIZON_MS = 120_000;
 const PROGRESS_WORDS_HORIZON = 60;
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
-
-function normalizeProgress(progress?: WordBankProgress | number): number {
-  if (typeof progress === 'number') {
-    return clamp(progress / PROGRESS_TIME_HORIZON_MS, 0, 1);
-  }
+function normalizeProgress(progress?: WordBankProgress): number {
   const elapsedMs = progress?.elapsedMs ?? 0;
   const wordsCompleted = progress?.wordsCompleted ?? 0;
   const timeProgress = clamp(elapsedMs / PROGRESS_TIME_HORIZON_MS, 0, 1);
@@ -192,14 +186,14 @@ function selectBandIndex(weights: readonly number[], roll: number): number {
 }
 
 export interface WordBank {
-  nextWord(progress?: WordBankProgress | number): string;
+  nextWord(progress?: WordBankProgress): string;
 }
 
 export function createWordBank(random: RandomAdapter): WordBank {
   let previousWord: string | null = null;
 
   return {
-    nextWord(progress?: WordBankProgress | number): string {
+    nextWord(progress?: WordBankProgress): string {
       const normalized = normalizeProgress(progress);
       const weights = computeBandWeights(normalized);
       const bandIndex = selectBandIndex(weights, random.next());

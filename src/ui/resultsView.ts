@@ -24,11 +24,11 @@ export function createResultsView(onRestart: () => void): ResultsView {
   title.className = 'results-title';
   title.textContent = '¡La ola te ha alcanzado!';
 
-  const newRecordBadge = document.createElement('div');
-  newRecordBadge.className = 'results-badge';
-  newRecordBadge.dataset.newHighScore = '';
-  newRecordBadge.textContent = '¡Nuevo récord!';
-  newRecordBadge.hidden = true;
+  const newHighScoreBadge = document.createElement('div');
+  newHighScoreBadge.className = 'results-badge';
+  newHighScoreBadge.dataset.newHighScore = '';
+  newHighScoreBadge.textContent = '¡Nuevo récord!';
+  newHighScoreBadge.hidden = true;
 
   const scoreHero = document.createElement('div');
   scoreHero.className = 'results-score-hero';
@@ -89,7 +89,7 @@ export function createResultsView(onRestart: () => void): ResultsView {
   shortcutHint.className = 'results-shortcut-hint';
   shortcutHint.textContent = 'Pulsa Enter o Espacio para volver a jugar';
 
-  card.append(title, newRecordBadge, scoreHero, metricsGrid, restartButton, shortcutHint);
+  card.append(title, newHighScoreBadge, scoreHero, metricsGrid, restartButton, shortcutHint);
   section.append(card);
 
   return {
@@ -104,7 +104,7 @@ export function createResultsView(onRestart: () => void): ResultsView {
       wpmValue.textContent = String(scoring.wpm);
       accuracyValue.textContent = `${scoring.accuracy}%`;
       maxStreakValue.textContent = String(scoring.maxStreak);
-      newRecordBadge.hidden = !scoring.isNewHighScore;
+      newHighScoreBadge.hidden = !scoring.isNewHighScore;
     },
     dispose(): void {
       restartButton.removeEventListener('click', handleRestartClick);

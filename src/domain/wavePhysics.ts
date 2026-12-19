@@ -1,3 +1,5 @@
+import { clamp } from './math';
+
 export const WAVE_FLOOR = 0.15;
 export const WAVE_MAX = 1.0;
 export const WAVE_BASE_CLIMB_PER_SEC = 0.028;
@@ -17,10 +19,6 @@ export interface WavePhysics {
   onWordComplete(): void;
   onMistake(): void;
   reset(): void;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }
 
 function computeClimbRatePerSec(elapsedMs: number, wordsCompleted: number): number {

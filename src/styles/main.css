@@ -46,7 +46,11 @@ body,
   position: relative;
   width: 100%;
   height: 100%;
-  background: linear-gradient(180deg, var(--bg-sky-top), var(--bg-sky-bottom));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-sky-top), var(--bg-sky-storm) calc(var(--storm-danger) * 100%)),
+    color-mix(in srgb, var(--bg-sky-bottom), var(--bg-sky-storm) calc(var(--storm-danger) * 100%))
+  );
 }
 
 .wavetype-app[data-storm-level='rising'] {
@@ -326,7 +330,7 @@ body,
   min-width: 0.55ch;
 }
 
-.char--error {
+.char--mistake {
   color: var(--text-error);
   background: rgba(255, 92, 92, 0.28);
   box-shadow: inset 0 -3px 0 var(--text-error);

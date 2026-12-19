@@ -1,3 +1,4 @@
+import { clamp } from '../domain/math';
 import type { WaveRendererAdapter, WaveRenderState, WaveVisualEvent } from '../types';
 
 interface RgbColor {
@@ -136,10 +137,6 @@ const WAVE_LAYERS: WaveLayerSpec[] = [
   },
 ];
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
-
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
@@ -207,6 +204,7 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
 
   let phase = 0;
   let lastElapsedMs = 0;
+  let hasRendered = false;
   let displayLevel = 0.15;
   let displayDanger = 0;
 
@@ -214,6 +212,7 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
   let rippleImpulse = 0;
   let rippleProgress = 1;
   let charPulse = 0;
+  let highScoreShimmer = 0;
   let splashSeedCounter = 1;
 
   const bubbles = createBubblePool(32);
@@ -291,7 +290,7 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     }
   };
 
-  const advanceSimulation = (state: WaveRenderState): number => {
+  const advanceSimulation = (state: WaveRenderState): void => {
     let dtSec: number;
     if (state.runState === 'running' && state.elapsedMs > lastElapsedMs) {
       dtSec = clamp((state.elapsedMs - lastElapsedMs) / 1000, 0.001, 0.05);
@@ -320,6 +319,9 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     charPulse *= Math.exp(-dtSec * 9);
     if (charPulse < 0.002) charPulse = 0;
 
+    highScoreShimmer *= Math.exp(-dtSec * 1.6);
+    if (highScoreShimmer < 0.002) highScoreShimmer = 0;
+
     for (const bubble of bubbles) {
       const speedMult = 1 + displayDanger * 0.8 + surgeImpulse * 0.9;
       bubble.yNorm -= bubble.speed * speedMult * dtSec;
@@ -347,8 +349,6 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
       drop.x += drop.vx * dtSec;
       drop.y += drop.vy * dtSec;
     }
-
-    return dtSec;
   };
 
   const drawSky = (danger: number): void => {
@@ -480,8 +480,15 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     if (!ctx || points.length < 2) return;
 
     const baseFoam = lerpColor(SUNLIT_FOAM, STORM_FOAM, danger);
-    const foamColor = surgeImpulse > 0.05 ? lerpColor(baseFoam, SURGE_FOAM, surgeImpulse * 0.45) : baseFoam;
-    const shimmer = layer.isPrimary ? rippleImpulse * 0.25 + charPulse * 0.14 : 0;
+    const tintedFoam =
+      highScoreShimmer > 0.05
+        ? lerpColor(baseFoam, { r: 255, g: 232, b: 150 }, highScoreShimmer * 0.65)
+        : baseFoam;
+    const foamColor =
+      surgeImpulse > 0.05 ? lerpColor(tintedFoam, SURGE_FOAM, surgeImpulse * 0.45) : tintedFoam;
+    const shimmer = layer.isPrimary
+      ? rippleImpulse * 0.25 + charPulse * 0.14 + highScoreShimmer * 0.3
+      : 0;
 
     // Soft sea-spray glow along crest
     ctx.save();
@@ -648,7 +655,10 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     },
     render(state: WaveRenderState): void {
       lastState = state;
-      advanceSimulation(state);
+      if (!hasRendered || state.elapsedMs !== lastElapsedMs) {
+        advanceSimulation(state);
+        hasRendered = true;
+      }
       draw(state);
     },
     onEvent(event: WaveVisualEvent): void {
@@ -665,11 +675,15 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
           rippleProgress = 0;
           surgeImpulse *= 0.45;
           break;
+        case 'newHighScore':
+          highScoreShimmer = 1.0;
+          break;
         case 'runReset':
           surgeImpulse = 0;
           rippleImpulse = 0;
           rippleProgress = 1;
           charPulse = 0;
+          highScoreShimmer = 0;
           lastElapsedMs = 0;
           displayLevel = 0.15;
           displayDanger = 0;

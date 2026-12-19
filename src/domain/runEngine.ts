@@ -18,8 +18,8 @@ export interface RunSnapshot {
   readonly elapsedMs: number;
   readonly wave: WaveRenderState;
   readonly stream: WordStreamSnapshot;
-  readonly errorActive: boolean;
-  readonly errorNonce: number;
+  readonly mistakeActive: boolean;
+  readonly mistakeNonce: number;
   readonly scoring: ScoringSnapshot;
 }
 
@@ -40,8 +40,8 @@ export function createRunEngine(
   let accentMode: AccentMode = 'strict';
   let elapsedMs = 0;
   let wordsCompleted = 0;
-  let errorActive = false;
-  let errorNonce = 0;
+  let mistakeActive = false;
+  let mistakeNonce = 0;
 
   const wordBank = createWordBank(random);
   const wordStream = createWordStream(wordBank, () => ({ elapsedMs, wordsCompleted }));
@@ -66,9 +66,12 @@ export function createRunEngine(
   const endRun = (): void => {
     if (runState === 'ended') return;
     runState = 'ended';
-    errorActive = false;
-    scoring.onRunEnded(accentMode, elapsedMs);
+    mistakeActive = false;
+    scoring.onRunEnded(accentMode);
     emit({ type: 'runEnded' });
+    if (scoring.getSnapshot(elapsedMs).isNewHighScore) {
+      emit({ type: 'newHighScore' });
+    }
   };
 
   return {
@@ -79,8 +82,8 @@ export function createRunEngine(
         elapsedMs,
         wave: getWaveRenderState(),
         stream: wordStream.getSnapshot(),
-        errorActive,
-        errorNonce,
+        mistakeActive,
+        mistakeNonce,
         scoring: scoring.getSnapshot(elapsedMs),
       };
     },
@@ -99,21 +102,22 @@ export function createRunEngine(
       const result = target.handleInput(char, accentMode);
       switch (result.kind) {
         case 'charMatch':
-          errorActive = false;
+          mistakeActive = false;
           scoring.onCorrectChar();
           wavePhysics.onCorrectChar();
           emit({ type: 'correctChar' });
           break;
         case 'wordComplete':
-          errorActive = false;
+          mistakeActive = false;
           wordsCompleted++;
+          targetResolver.clearLock();
           scoring.onWordComplete(result.word, result.flawless);
           wavePhysics.onWordComplete();
           emit({ type: 'wordCompleted' });
           break;
         case 'mistake':
-          errorActive = true;
-          errorNonce++;
+          mistakeActive = true;
+          mistakeNonce++;
           scoring.onMistake();
           wavePhysics.onMistake();
           emit({ type: 'mistake' });
@@ -137,7 +141,7 @@ export function createRunEngine(
       runState = 'idle';
       elapsedMs = 0;
       wordsCompleted = 0;
-      errorActive = false;
+      mistakeActive = false;
       wavePhysics.reset();
       wordStream.reset({ elapsedMs: 0, wordsCompleted: 0 });
       targetResolver.clearLock();

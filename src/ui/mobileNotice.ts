@@ -2,6 +2,7 @@ const MOBILE_NOTICE_MEDIA_QUERY = '(max-width: 768px), (pointer: coarse)';
 
 export interface MobileNotice {
   readonly element: HTMLElement;
+  isActive(): boolean;
   dispose(): void;
 }
 
@@ -39,7 +40,10 @@ export function createMobileNotice(): MobileNotice {
   card.append(brand, title, body, hint);
   notice.append(card);
 
+  let active = false;
+
   const applyVisibility = (isMobile: boolean): void => {
+    active = isMobile;
     notice.dataset.visible = isMobile ? 'true' : 'false';
     notice.setAttribute('aria-hidden', isMobile ? 'false' : 'true');
   };
@@ -61,6 +65,7 @@ export function createMobileNotice(): MobileNotice {
 
   return {
     element: notice,
+    isActive: () => active,
     dispose(): void {
       if (mediaQuery && typeof mediaQuery.removeEventListener === 'function') {
         mediaQuery.removeEventListener('change', handleChange);
