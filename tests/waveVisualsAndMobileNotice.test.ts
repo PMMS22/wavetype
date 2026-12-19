@@ -294,6 +294,25 @@ describe('Wave visuals and mobile notice', () => {
       expect(notice?.dataset.visible).toBe('true');
       expect(notice?.getAttribute('aria-hidden')).toBe('false');
 
+      // Keyboard input is suppressed while the mobile notice is visible
+      const firstWord = handle.getActiveWordText();
+      handle.pressKey(firstWord[0]);
+      handle.pressKey('z');
+      handle.pressKey('Escape');
+      expect(handle.waveRenderer.latestState?.runState).toBe('idle');
+      expect(handle.audio.calls.keystrokes).toBe(0);
+      expect(handle.audio.calls.mistakes).toBe(0);
+
+      // Returning to desktop viewport restores keyboard input
+      matches = false;
+      for (const cb of listeners) {
+        cb({ matches: false } as MediaQueryListEvent);
+      }
+      expect(notice?.dataset.visible).toBe('false');
+      handle.pressKey(firstWord[0]);
+      expect(handle.waveRenderer.latestState?.runState).toBe('running');
+      expect(handle.audio.calls.keystrokes).toBe(1);
+
       // Unmount cleans up media query listener cleanly
       handle.cleanup();
       handle = null;
@@ -305,5 +324,38 @@ describe('Wave visuals and mobile notice', () => {
         value: origMatchMedia,
       });
     }
+  });
+
+  it('redraws immediately without advancing simulation time when render() is called with unchanged elapsedMs, and handles newHighScore event', () => {
+    const { ctx, rec } = createRecordingCanvasContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx);
+
+    const renderer = createCanvasWaveRenderer();
+    const canvas = document.createElement('canvas');
+    Object.defineProperty(canvas, 'clientWidth', { configurable: true, value: 800 });
+    Object.defineProperty(canvas, 'clientHeight', { configurable: true, value: 600 });
+    renderer.mount(canvas);
+
+    // First render establishes baseline frame at elapsedMs = 100
+    renderer.render({ level: 0.3, danger: 0.2, runState: 'running', elapsedMs: 100 });
+    rec.resetFrame();
+    renderer.render({ level: 0.3, danger: 0.2, runState: 'running', elapsedMs: 100 });
+    const strokesOnFirstRepeat = rec.strokeCount;
+    const firstGradientStops = [...rec.gradientStops];
+    expect(strokesOnFirstRepeat).toBeGreaterThanOrEqual(2);
+
+    // Calling render() again with the exact same elapsedMs must redraw without advancing sim phase
+    rec.resetFrame();
+    renderer.render({ level: 0.3, danger: 0.2, runState: 'running', elapsedMs: 100 });
+    expect(rec.strokeCount).toBe(strokesOnFirstRepeat);
+    expect(rec.gradientStops).toEqual(firstGradientStops);
+
+    // newHighScore event is accepted and triggers an immediate celebratory redraw without error
+    expect(() => renderer.onEvent({ type: 'newHighScore' })).not.toThrow();
+    rec.resetFrame();
+    renderer.render({ level: 0.3, danger: 0.2, runState: 'ended', elapsedMs: 100 });
+    expect(rec.fillCount).toBeGreaterThanOrEqual(4);
+
+    renderer.dispose();
   });
 });

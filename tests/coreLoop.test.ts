@@ -108,14 +108,14 @@ describe('Wavetype core playable loop', () => {
 
     const activeChar = app.getActiveCharElement();
     expect(activeChar?.dataset.char).toBe(firstWord[1]);
-    expect(activeChar?.dataset.error).toBe('true');
+    expect(activeChar?.dataset.mistake).toBe('true');
     expect(app.waveRenderer.latestState?.level ?? 0).toBeGreaterThan(beforeMistakeLevel);
     expect(app.waveRenderer.events).toContainEqual({ type: 'mistake' });
     expect(app.audio.calls.mistakes).toBe(1);
 
     // Typing the right char clears error feedback and advances cursor
     app.pressKey(firstWord[1]);
-    expect(app.getActiveCharElement()?.dataset.error).toBeUndefined();
+    expect(app.getActiveCharElement()?.dataset.mistake).toBeUndefined();
   });
 
   it('requires Space to confirm word completion with extra dip and rejects non-space at word end', () => {
@@ -135,7 +135,7 @@ describe('Wavetype core playable loop', () => {
     const levelBeforeWrong = app.waveRenderer.latestState?.level ?? 0;
     app.pressKey('a');
     expect(app.getActiveWordText()).toBe(firstWord);
-    expect(app.getActiveCharElement()?.dataset.error).toBe('true');
+    expect(app.getActiveCharElement()?.dataset.mistake).toBe('true');
     expect(app.waveRenderer.latestState?.level ?? 0).toBeGreaterThan(levelBeforeWrong);
     expect(app.audio.calls.mistakes).toBe(1);
 

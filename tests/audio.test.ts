@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mountApp } from '../src/mountApp';
+import { createWebAudioAdapter } from '../src/adapters/webAudioAdapter';
 import type { StorageAdapter } from '../src/types';
 import {
-  createFakeClock,
   createMemoryStorage,
-  createSeededRandom,
-  createSpyWaveRenderer,
   mountTestApp,
   type TestAppHandle,
 } from './helpers/mountTestApp';
@@ -302,38 +299,24 @@ function installFakeAudioContext(): {
   };
 }
 
-function dispatchKey(key: string): void {
-  window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-}
-
 describe('Procedural Web Audio adapter', () => {
   it('initializes AudioContext lazily, synthesizes all four cues, respects mute immediately, and disposes cleanly', () => {
     const fakeAudio = installFakeAudioContext();
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const clock = createFakeClock(0);
-    const storage = createMemoryStorage();
-    const random = createSeededRandom(42);
-    const waveRenderer = createSpyWaveRenderer();
-
-    // Use the real default webAudioAdapter by omitting `audio`
-    const app = mountApp(container, { clock, storage, random, waveRenderer });
+    // Use the real default webAudioAdapter through mountTestApp
+    const app = mountTestApp({ seed: 42, adapters: { audio: createWebAudioAdapter() } });
 
     try {
       // No AudioContext created on mount or ignored keys
       expect(fakeAudio.record.instances).toBe(0);
-      dispatchKey('Shift');
-      dispatchKey('Dead');
+      app.pressKey('Shift');
+      app.pressKey('Dead');
       expect(fakeAudio.record.instances).toBe(0);
 
-      const getActiveWord = (): string =>
-        container.querySelector<HTMLElement>('[data-word-active="true"]')?.dataset.wordText ?? '';
-
-      const firstWord = getActiveWord();
+      const firstWord = app.getActiveWordText();
       const wrongChar = firstWord[1] === 'z' ? 'x' : 'z';
 
       // First valid keystroke initializes and resumes AudioContext and plays keystroke cue
-      dispatchKey(firstWord[0]);
+      app.pressKey(firstWord[0]);
       expect(fakeAudio.record.instances).toBe(1);
       expect(fakeAudio.record.resumes).toBeGreaterThanOrEqual(1);
       expect(fakeAudio.record.oscillatorsStarted).toBeGreaterThan(0);
@@ -341,27 +324,25 @@ describe('Procedural Web Audio adapter', () => {
       // Mistake triggers splash/surge cue (noise buffer source + tone)
       const oscBeforeMistake = fakeAudio.record.oscillatorsStarted;
       const noiseBeforeMistake = fakeAudio.record.bufferSourcesStarted;
-      dispatchKey(wrongChar);
+      app.pressKey(wrongChar);
       expect(fakeAudio.record.oscillatorsStarted).toBeGreaterThan(oscBeforeMistake);
       expect(fakeAudio.record.bufferSourcesStarted).toBeGreaterThan(noiseBeforeMistake);
 
       // Completing a word triggers chime cue
-      for (const ch of firstWord.slice(1)) {
-        dispatchKey(ch);
-      }
+      app.typeText(firstWord.slice(1));
       const oscBeforeComplete = fakeAudio.record.oscillatorsStarted;
-      dispatchKey(' ');
+      app.pressKey(' ');
       expect(fakeAudio.record.oscillatorsStarted).toBeGreaterThan(oscBeforeComplete);
 
       // Mute silences master gain immediately and prevents further node creation
-      const muteButton = getMuteButton(container);
+      const muteButton = getMuteButton(app.container);
       muteButton?.click();
       expect(fakeAudio.record.masterGain?.value).toBe(0);
 
       const oscWhileMuted = fakeAudio.record.oscillatorsStarted;
       const noiseWhileMuted = fakeAudio.record.bufferSourcesStarted;
-      const nextWord = getActiveWord();
-      dispatchKey(nextWord[0]);
+      const nextWord = app.getActiveWordText();
+      app.pressKey(nextWord[0]);
       expect(fakeAudio.record.oscillatorsStarted).toBe(oscWhileMuted);
       expect(fakeAudio.record.bufferSourcesStarted).toBe(noiseWhileMuted);
 
@@ -371,12 +352,11 @@ describe('Procedural Web Audio adapter', () => {
 
       const oscBeforeDefeat = fakeAudio.record.oscillatorsStarted;
       const noiseBeforeDefeat = fakeAudio.record.bufferSourcesStarted;
-      clock.advance(45000);
+      app.clock.advance(45000);
       expect(fakeAudio.record.oscillatorsStarted).toBeGreaterThan(oscBeforeDefeat);
       expect(fakeAudio.record.bufferSourcesStarted).toBeGreaterThan(noiseBeforeDefeat);
     } finally {
-      app.unmount();
-      container.remove();
+      app.cleanup();
       fakeAudio.restore();
     }
 
@@ -390,31 +370,20 @@ describe('Procedural Web Audio adapter', () => {
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
     delete (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext;
 
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const clock = createFakeClock(0);
-    const storage = createMemoryStorage();
-    const random = createSeededRandom(42);
-    const waveRenderer = createSpyWaveRenderer();
-
     try {
-      const app = mountApp(container, { clock, storage, random, waveRenderer });
-      const activeWord =
-        container.querySelector<HTMLElement>('[data-word-active="true"]')?.dataset.wordText ?? '';
+      const app = mountTestApp({ seed: 42, adapters: { audio: createWebAudioAdapter() } });
+      const activeWord = app.getActiveWordText();
 
       expect(() => {
-        dispatchKey(activeWord[0]);
-        dispatchKey('z');
-        for (const ch of activeWord.slice(1)) {
-          dispatchKey(ch);
-        }
-        dispatchKey(' ');
-        clock.advance(45000);
-        getMuteButton(container)?.click();
-        app.unmount();
+        app.pressKey(activeWord[0]);
+        app.pressKey('z');
+        app.typeText(activeWord.slice(1));
+        app.pressKey(' ');
+        app.clock.advance(45000);
+        getMuteButton(app.container)?.click();
+        app.cleanup();
       }).not.toThrow();
     } finally {
-      container.remove();
       if (originalAudioContext !== undefined) {
         (window as unknown as { AudioContext: unknown }).AudioContext = originalAudioContext;
       }

@@ -1,33 +1,54 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-let queuedWords: string[] = [];
-
-vi.mock('../src/domain/wordBank', () => ({
-  createWordBank: () => {
-    let index = 0;
-    return {
-      nextWord: () => {
-        const word = queuedWords[index % queuedWords.length];
-        index++;
-        return word;
-      },
-    };
-  },
-}));
-
-import { mountTestApp, type TestAppHandle } from './helpers/mountTestApp';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  createWordRollRandom,
+  mountTestApp,
+  type BandWordTarget,
+  type TestAppHandle,
+} from './helpers/mountTestApp';
 
 let handle: TestAppHandle | null = null;
 
-function setup(words: string[]): TestAppHandle {
-  queuedWords = words;
-  handle = mountTestApp();
+function setupWithWords(targets: readonly BandWordTarget[]): TestAppHandle {
+  handle = mountTestApp({
+    adapters: {
+      random: createWordRollRandom(targets, (target) =>
+        target.bandIndex === 3 ? 0.999 : target.bandIndex === 0 ? 0.0 : 0.9,
+      ),
+    },
+  });
   return handle;
 }
 
-beforeEach(() => {
-  queuedWords = ['café', 'pingüino', 'niño', 'árbol', 'corazón', 'música', 'cigüeña', 'mañana'];
-});
+function advanceUntilWordWithChar(app: TestAppHandle, ch: string, maxWords = 60): string {
+  for (let i = 0; i < maxWords; i++) {
+    const word = app.getActiveWordText();
+    if (word.includes(ch)) {
+      return word;
+    }
+    app.typeText(`${word} `);
+  }
+  throw new Error(`Did not reach a real Word Bank word containing '${ch}' within ${maxWords} words`);
+}
+
+const ACCENTED_WORDS: readonly BandWordTarget[] = [
+  { bandIndex: 1, word: 'árbol' },
+  { bandIndex: 1, word: 'café' },
+  { bandIndex: 1, word: 'rubí' },
+  { bandIndex: 1, word: 'móvil' },
+  { bandIndex: 1, word: 'menú' },
+];
+
+const CAFE_AND_BEBE: readonly BandWordTarget[] = [
+  { bandIndex: 1, word: 'café' },
+  { bandIndex: 1, word: 'bebé' },
+];
+
+const NINO_AND_NINA: readonly BandWordTarget[] = [
+  { bandIndex: 1, word: 'niño' },
+  { bandIndex: 1, word: 'niña' },
+];
+
+const PINGUINO_TARGET: readonly BandWordTarget[] = [{ bandIndex: 3, word: 'pingüino' }];
 
 afterEach(() => {
   handle?.cleanup();
@@ -36,7 +57,7 @@ afterEach(() => {
 
 describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
   it('ignores dead keys, composition intermediates, and modifier keys without starting a Run or triggering Mistakes', () => {
-    const app = setup(['café', 'árbol', 'niño', 'música']);
+    const app = setupWithWords(CAFE_AND_BEBE);
 
     // While idle, dead keys and modifiers must not start the Run or record mistakes
     app.pressKey('Dead');
@@ -59,6 +80,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(app.audio.calls.keystrokes).toBe(0);
 
     // During an active Run, dead-key composition for 'é' must not trigger a Mistake or surge the Wave
+    expect(app.getActiveWordText()).toBe('café');
     app.typeText('caf');
     const levelBeforeDeadKey = app.waveRenderer.latestState?.level ?? 0;
 
@@ -72,7 +94,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
 
     expect(app.waveRenderer.latestState?.level).toBe(levelBeforeDeadKey);
     expect(app.audio.calls.mistakes).toBe(0);
-    expect(app.getActiveCharElement()?.dataset.error).toBeUndefined();
+    expect(app.getActiveCharElement()?.dataset.mistake).toBeUndefined();
     expect(app.getActiveCharElement()?.dataset.char).toBe('é');
 
     // Composed accented char succeeds
@@ -82,7 +104,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
   });
 
   it('defaults to Strict Accent Mode (Estrictas), rejects unaccented vowels for diacritics, and accepts composed accented vowels', () => {
-    const app = setup(['café', 'pingüino', 'árbol', 'corazón', 'música', 'día']);
+    const app = setupWithWords(CAFE_AND_BEBE);
 
     const strictButton = app.container.querySelector<HTMLButtonElement>(
       '[data-accent-mode="strict"]',
@@ -98,39 +120,47 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(relaxedButton?.getAttribute('aria-pressed')).toBe('false');
 
     // 'café': plain 'e' must trigger Mistake and block cursor
+    expect(app.getActiveWordText()).toBe('café');
     app.typeText('caf');
     app.pressKey('e');
     expect(app.getActiveCharElement()?.dataset.char).toBe('é');
-    expect(app.getActiveCharElement()?.dataset.error).toBe('true');
+    expect(app.getActiveCharElement()?.dataset.mistake).toBe('true');
     expect(app.audio.calls.mistakes).toBe(1);
 
-    // Composed 'é' clears error and completes word
+    // Composed 'é' clears mistake and completes word
     app.pressKey('é');
-    expect(app.getActiveCharElement()?.dataset.error).toBeUndefined();
+    expect(app.getActiveCharElement()?.dataset.mistake).toBeUndefined();
     app.pressKey(' ');
 
+    app.cleanup();
+
+    // Advance real Word Bank progression into band 3 to test real 'pingüino'
+    const app2 = setupWithWords(PINGUINO_TARGET);
+    const diaeresisWord = advanceUntilWordWithChar(app2, 'ü');
+    expect(diaeresisWord).toBe('pingüino');
+
     // 'pingüino': plain 'u' must trigger Mistake and block cursor
-    app.typeText('ping');
-    app.pressKey('u');
-    expect(app.getActiveCharElement()?.dataset.char).toBe('ü');
-    expect(app.getActiveCharElement()?.dataset.error).toBe('true');
-    expect(app.audio.calls.mistakes).toBe(2);
+    app2.typeText('ping');
+    app2.pressKey('u');
+    expect(app2.getActiveCharElement()?.dataset.char).toBe('ü');
+    expect(app2.getActiveCharElement()?.dataset.mistake).toBe('true');
+    expect(app2.audio.calls.mistakes).toBe(1);
 
     // NFD-composed 'u\u0308' normalizes to 'ü' and succeeds
-    app.pressKey('u\u0308');
-    app.typeText('ino ');
-    expect(app.getActiveWordText()).toBe('árbol');
+    app2.pressKey('u\u0308');
+    app2.typeText('ino ');
+    expect(app2.audio.calls.mistakes).toBe(1);
   });
 
   it('accepts both plain and accented vowels in Relaxed Accent Mode (Opcionales), while rejecting mismatched diacritics', () => {
     const plainForms: Record<string, string> = {
       árbol: 'arbol',
       café: 'cafe',
-      día: 'dia',
-      corazón: 'corazon',
-      música: 'musica',
+      rubí: 'rubi',
+      móvil: 'movil',
+      menú: 'menu',
     };
-    const app = setup(Object.keys(plainForms));
+    const app = setupWithWords(ACCENTED_WORDS);
 
     const relaxedButton = app.container.querySelector<HTMLButtonElement>(
       '[data-accent-mode="relaxed"]',
@@ -162,22 +192,25 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     app.pressKey('c');
     app.pressKey('á');
     expect(app.getActiveCharElement()?.dataset.char).toBe('a');
-    expect(app.getActiveCharElement()?.dataset.error).toBe('true');
+    expect(app.getActiveCharElement()?.dataset.mistake).toBe('true');
     expect(app.audio.calls.mistakes).toBe(1);
 
     app.cleanup();
 
-    // Verify diaeresis ('ü') specifically in Relaxed mode
-    const app2 = setup(['pingüino']);
+    // Verify diaeresis ('ü') specifically in Relaxed mode via real Word Bank progression
+    const app2 = setupWithWords(PINGUINO_TARGET);
     app2.container
       .querySelector<HTMLButtonElement>('[data-accent-mode="relaxed"]')
       ?.click();
+
+    const diaeresisWord = advanceUntilWordWithChar(app2, 'ü');
+    expect(diaeresisWord).toBe('pingüino');
 
     // Mismatched diacritic ('ú' for 'ü') is still rejected
     app2.typeText('ping');
     app2.pressKey('ú');
     expect(app2.getActiveCharElement()?.dataset.char).toBe('ü');
-    expect(app2.getActiveCharElement()?.dataset.error).toBe('true');
+    expect(app2.getActiveCharElement()?.dataset.mistake).toBe('true');
     expect(app2.audio.calls.mistakes).toBe(1);
 
     // Plain 'u' matches 'ü' in Relaxed mode
@@ -186,21 +219,24 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(app2.audio.calls.mistakes).toBe(1);
 
     // Exact 'ü' is also accepted in Relaxed mode
-    app2.typeText('pingüino ');
+    const nextDiaeresis = advanceUntilWordWithChar(app2, 'ü');
+    app2.typeText(`${nextDiaeresis} `);
     expect(app2.audio.calls.mistakes).toBe(1);
   });
 
   it('requires ñ strictly in both Strict and Relaxed Accent Modes', () => {
-    const app = setup(['niño']);
+    const app = setupWithWords(NINO_AND_NINA);
 
     // Strict mode: 'n' for 'ñ' triggers a Mistake and blocks cursor
+    const strictWord = app.getActiveWordText();
+    expect(['niño', 'niña']).toContain(strictWord);
     app.typeText('ni');
     app.pressKey('n');
     expect(app.getActiveCharElement()?.dataset.char).toBe('ñ');
-    expect(app.getActiveCharElement()?.dataset.error).toBe('true');
+    expect(app.getActiveCharElement()?.dataset.mistake).toBe('true');
     expect(app.audio.calls.mistakes).toBe(1);
 
-    app.typeText('ño ');
+    app.typeText(`${strictWord.slice(2)} `);
     expect(app.audio.calls.mistakes).toBe(1);
 
     // Switch to Relaxed mode: 'n' for 'ñ' MUST still trigger a Mistake
@@ -208,20 +244,21 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
       .querySelector<HTMLButtonElement>('[data-accent-mode="relaxed"]')
       ?.click();
 
+    const relaxedWord = app.getActiveWordText();
+    expect(['niño', 'niña']).toContain(relaxedWord);
     app.typeText('ni');
     app.pressKey('n');
     expect(app.getActiveCharElement()?.dataset.char).toBe('ñ');
-    expect(app.getActiveCharElement()?.dataset.error).toBe('true');
+    expect(app.getActiveCharElement()?.dataset.mistake).toBe('true');
     expect(app.audio.calls.mistakes).toBe(2);
 
     // Real 'ñ' succeeds in Relaxed mode
-    app.pressKey('ñ');
-    app.typeText('o ');
+    app.typeText(`${relaxedWord.slice(2)} `);
     expect(app.audio.calls.mistakes).toBe(2);
   });
 
   it('cleanly resets an active Run when switching Accent Mode and ignores clicking the active mode', () => {
-    const app = setup(['café']);
+    const app = setupWithWords(CAFE_AND_BEBE);
 
     const strictButton = app.container.querySelector<HTMLButtonElement>(
       '[data-accent-mode="strict"]',
@@ -231,6 +268,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     );
 
     // Start Run and let Wave climb
+    expect(app.getActiveWordText()).toBe('café');
     app.typeText('caf');
     app.clock.advance(4000);
     expect(app.waveRenderer.latestState?.runState).toBe('running');
@@ -252,8 +290,10 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(strictButton?.getAttribute('aria-pressed')).toBe('false');
     expect(app.waveRenderer.events).toContainEqual({ type: 'runReset' });
 
-    // Confirm Relaxed mode is active in the new Run ('café' accepts 'cafe')
-    app.typeText('cafe ');
+    // Confirm Relaxed mode is active in the new Run (unaccented vowel accepted)
+    const relaxedWord = app.getActiveWordText();
+    expect(['café', 'bebé']).toContain(relaxedWord);
+    app.typeText(`${relaxedWord.replace('é', 'e')} `);
     expect(app.audio.calls.mistakes).toBe(0);
 
     // Switch back to Strict mid-Run: resets again and enforces accents again
@@ -263,13 +303,15 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(strictButton?.getAttribute('aria-pressed')).toBe('true');
     expect(relaxedButton?.getAttribute('aria-pressed')).toBe('false');
 
-    app.typeText('cafe');
+    const strictWord = app.getActiveWordText();
+    expect(['café', 'bebé']).toContain(strictWord);
+    app.typeText(strictWord.replace('é', 'e'));
     expect(app.audio.calls.mistakes).toBe(1);
     expect(app.getActiveCharElement()?.dataset.char).toBe('é');
   });
 
   it('shows Bloq Mayús warning badge when CapsLock is active and rejects uppercase letters', () => {
-    const app = setup(['café']);
+    const app = setupWithWords(CAFE_AND_BEBE);
 
     const dispatchKeyWithCapsLock = (
       type: 'keydown' | 'keyup',
@@ -299,23 +341,26 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(app.audio.calls.mistakes).toBe(0);
 
     // Uppercase letters are rejected against lowercase target words
+    expect(app.getActiveWordText()).toBe('café');
     dispatchKeyWithCapsLock('keydown', 'C', true);
     expect(badge?.hidden).toBe(false);
     expect(app.getActiveCharElement()?.dataset.char).toBe('c');
-    expect(app.getActiveCharElement()?.dataset.error).toBe('true');
+    expect(app.getActiveCharElement()?.dataset.mistake).toBe('true');
     expect(app.audio.calls.mistakes).toBe(1);
 
     // Uppercase accented letter is also rejected in Relaxed mode
     app.container
       .querySelector<HTMLButtonElement>('[data-accent-mode="relaxed"]')
       ?.click();
-    app.typeText('caf');
+    const relaxedWord = app.getActiveWordText();
+    expect(['café', 'bebé']).toContain(relaxedWord);
+    app.typeText(relaxedWord.slice(0, 3));
     dispatchKeyWithCapsLock('keydown', 'E', true);
     expect(app.getActiveCharElement()?.dataset.char).toBe('é');
-    expect(app.getActiveCharElement()?.dataset.error).toBe('true');
+    expect(app.getActiveCharElement()?.dataset.mistake).toBe('true');
     dispatchKeyWithCapsLock('keydown', 'É', true);
     expect(app.getActiveCharElement()?.dataset.char).toBe('é');
-    expect(app.getActiveCharElement()?.dataset.error).toBe('true');
+    expect(app.getActiveCharElement()?.dataset.mistake).toBe('true');
 
     // Turning CapsLock off via keyup hides the badge
     dispatchKeyWithCapsLock('keyup', 'CapsLock', false);
@@ -323,7 +368,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
 
     // Lowercase input proceeds normally
     dispatchKeyWithCapsLock('keydown', 'e', false);
-    expect(app.getActiveCharElement()?.dataset.error).toBeUndefined();
+    expect(app.getActiveCharElement()?.dataset.mistake).toBeUndefined();
     expect(app.getActiveCharElement()?.dataset.charKind).toBe('space');
   });
 });
