@@ -30,16 +30,17 @@ export interface RunEngine {
 }
 
 export function createRunEngine(random: RandomAdapter): RunEngine {
-  const wordBank = createWordBank(random);
-  const wordStream = createWordStream(wordBank);
-  const targetResolver = createStreamTargetResolver(() => wordStream.getActiveTarget());
-  const wavePhysics = createWavePhysics();
-
   let runState: RunState = 'idle';
   let accentMode: AccentMode = 'strict';
   let elapsedMs = 0;
+  let wordsCompleted = 0;
   let errorActive = false;
   let errorNonce = 0;
+
+  const wordBank = createWordBank(random);
+  const wordStream = createWordStream(wordBank, () => ({ elapsedMs, wordsCompleted }));
+  const targetResolver = createStreamTargetResolver(() => wordStream.getActiveTarget());
+  const wavePhysics = createWavePhysics();
   const listeners = new Set<(event: WaveVisualEvent) => void>();
 
   const emit = (event: WaveVisualEvent): void => {
@@ -95,6 +96,7 @@ export function createRunEngine(random: RandomAdapter): RunEngine {
           break;
         case 'wordComplete':
           errorActive = false;
+          wordsCompleted++;
           wavePhysics.onWordComplete();
           emit({ type: 'wordCompleted' });
           break;
@@ -114,7 +116,7 @@ export function createRunEngine(random: RandomAdapter): RunEngine {
     tick(dtMs: number): void {
       if (runState !== 'running' || dtMs <= 0) return;
       elapsedMs += dtMs;
-      wavePhysics.tick(dtMs, elapsedMs);
+      wavePhysics.tick(dtMs, elapsedMs, wordsCompleted);
       if (wavePhysics.isSubmerged()) {
         endRun();
       }
@@ -122,9 +124,10 @@ export function createRunEngine(random: RandomAdapter): RunEngine {
     restart(): void {
       runState = 'idle';
       elapsedMs = 0;
+      wordsCompleted = 0;
       errorActive = false;
       wavePhysics.reset();
-      wordStream.reset(0);
+      wordStream.reset({ elapsedMs: 0, wordsCompleted: 0 });
       targetResolver.clearLock();
       emit({ type: 'runReset' });
     },
