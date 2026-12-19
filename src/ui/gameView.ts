@@ -1,0 +1,227 @@
+import type { RunSnapshot } from '../domain/runEngine';
+
+export interface GameViewCallbacks {
+  onRestart: () => void;
+}
+
+export interface GameView {
+  readonly canvas: HTMLCanvasElement;
+  update(snapshot: RunSnapshot): void;
+  dispose(): void;
+}
+
+export function createGameView(
+  container: HTMLElement,
+  callbacks: GameViewCallbacks,
+): GameView {
+  const root = document.createElement('div');
+  root.className = 'wavetype-app';
+  root.dataset.screen = 'game';
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'wave-canvas';
+  canvas.dataset.waveCanvas = '';
+  canvas.setAttribute('aria-hidden', 'true');
+
+  const overlay = document.createElement('div');
+  overlay.className = 'game-overlay';
+
+  const hud = document.createElement('header');
+  hud.className = 'hud';
+  hud.dataset.hud = '';
+
+  const brand = document.createElement('div');
+  brand.className = 'hud-brand';
+  brand.textContent = 'wavetype';
+
+  const hudControls = document.createElement('div');
+  hudControls.className = 'hud-controls';
+  hudControls.dataset.hudControls = '';
+
+  const restartButton = document.createElement('button');
+  restartButton.type = 'button';
+  restartButton.className = 'hud-button';
+  restartButton.dataset.action = 'restart';
+  restartButton.setAttribute('aria-label', 'Reiniciar partida');
+  restartButton.textContent = 'Reiniciar';
+
+  const handleRestartClick = (): void => {
+    restartButton.blur();
+    callbacks.onRestart();
+  };
+  restartButton.addEventListener('click', handleRestartClick);
+
+  hudControls.append(restartButton);
+  hud.append(brand, hudControls);
+
+  const stage = document.createElement('main');
+  stage.className = 'game-stage';
+  stage.dataset.gameStage = '';
+
+  const streamEl = document.createElement('div');
+  streamEl.className = 'word-stream';
+  streamEl.dataset.wordStream = '';
+  streamEl.setAttribute('role', 'region');
+  streamEl.setAttribute('aria-label', 'Flujo de palabras');
+
+  const startHint = document.createElement('p');
+  startHint.className = 'start-hint';
+  startHint.dataset.startHint = '';
+  startHint.textContent = 'Empieza a escribir para comenzar';
+
+  stage.append(streamEl, startHint);
+
+  const defeatSection = document.createElement('section');
+  defeatSection.className = 'defeat-panel';
+  defeatSection.dataset.defeat = '';
+  defeatSection.setAttribute('aria-live', 'polite');
+  defeatSection.hidden = true;
+
+  const defeatTitle = document.createElement('h2');
+  defeatTitle.className = 'defeat-title';
+  defeatTitle.textContent = '¡La ola te ha alcanzado!';
+
+  const defeatRestartButton = document.createElement('button');
+  defeatRestartButton.type = 'button';
+  defeatRestartButton.className = 'defeat-restart-button';
+  defeatRestartButton.dataset.action = 'restart';
+  defeatRestartButton.textContent = 'Volver a jugar';
+
+  const handleDefeatRestartClick = (): void => {
+    defeatRestartButton.blur();
+    callbacks.onRestart();
+  };
+  defeatRestartButton.addEventListener('click', handleDefeatRestartClick);
+
+  defeatSection.append(defeatTitle, defeatRestartButton);
+
+  overlay.append(hud, stage, defeatSection);
+  root.append(canvas, overlay);
+  container.append(root);
+
+  let lastErrorNonce = 0;
+  let lastScrollCount = 0;
+
+  const renderWordStream = (snapshot: RunSnapshot): void => {
+    const { stream, errorActive, errorNonce } = snapshot;
+
+    streamEl.dataset.scrollCount = String(stream.scrollCount);
+    if (stream.scrollCount > lastScrollCount) {
+      lastScrollCount = stream.scrollCount;
+      streamEl.classList.remove('word-stream--scrolling');
+      void streamEl.offsetWidth;
+      streamEl.classList.add('word-stream--scrolling');
+    } else if (stream.scrollCount === 0 && lastScrollCount !== 0) {
+      lastScrollCount = 0;
+      streamEl.classList.remove('word-stream--scrolling');
+    }
+
+    const fragment = document.createDocumentFragment();
+    const shouldPulseError = errorActive && errorNonce > lastErrorNonce;
+    lastErrorNonce = errorNonce;
+
+    stream.lines.forEach((line, lineIdx) => {
+      const lineEl = document.createElement('div');
+      lineEl.className = 'stream-line';
+      lineEl.dataset.streamLine = '';
+      lineEl.dataset.lineIndex = String(lineIdx);
+      if (lineIdx === stream.activeLineIndex) {
+        lineEl.dataset.lineActive = 'true';
+      }
+
+      line.words.forEach((wordSnap, wordIdx) => {
+        const wordEl = document.createElement('span');
+        wordEl.className = 'word';
+        wordEl.dataset.word = '';
+        wordEl.dataset.wordText = wordSnap.word;
+        if (wordSnap.isActive) {
+          wordEl.dataset.wordActive = 'true';
+        }
+        if (wordSnap.isCompleted) {
+          wordEl.dataset.wordCompleted = 'true';
+        }
+
+        for (let charIdx = 0; charIdx < wordSnap.word.length; charIdx++) {
+          const ch = wordSnap.word[charIdx];
+          const charEl = document.createElement('span');
+          charEl.className = 'char';
+          charEl.dataset.char = ch;
+          charEl.textContent = ch;
+
+          if (wordSnap.isCompleted || (wordSnap.isActive && charIdx < wordSnap.cursorIndex)) {
+            charEl.dataset.charState = 'correct';
+            charEl.classList.add('char--correct');
+          } else if (wordSnap.isActive && charIdx === wordSnap.cursorIndex) {
+            charEl.dataset.charState = 'active';
+            charEl.classList.add('char--active');
+            if (errorActive) {
+              charEl.dataset.error = 'true';
+              charEl.classList.add('char--error');
+              if (shouldPulseError) {
+                charEl.classList.add('char--shake');
+              }
+            }
+          } else {
+            charEl.dataset.charState = 'pending';
+            charEl.classList.add('char--pending');
+          }
+
+          wordEl.append(charEl);
+        }
+
+        if (wordIdx < line.words.length - 1 || wordSnap.isAtWordEnd) {
+          const spaceEl = document.createElement('span');
+          spaceEl.className = 'char char--space';
+          spaceEl.dataset.char = ' ';
+          spaceEl.dataset.charKind = 'space';
+          spaceEl.textContent = '\u00a0';
+
+          if (wordSnap.isCompleted) {
+            spaceEl.dataset.charState = 'correct';
+            spaceEl.classList.add('char--correct');
+          } else if (wordSnap.isActive && wordSnap.isAtWordEnd) {
+            spaceEl.dataset.charState = 'active';
+            spaceEl.classList.add('char--active');
+            if (errorActive) {
+              spaceEl.dataset.error = 'true';
+              spaceEl.classList.add('char--error');
+              if (shouldPulseError) {
+                spaceEl.classList.add('char--shake');
+              }
+            }
+          } else {
+            spaceEl.dataset.charState = 'pending';
+            spaceEl.classList.add('char--pending');
+          }
+
+          wordEl.append(spaceEl);
+        }
+
+        lineEl.append(wordEl);
+      });
+
+      fragment.append(lineEl);
+    });
+
+    streamEl.replaceChildren(fragment);
+  };
+
+  const update = (snapshot: RunSnapshot): void => {
+    root.dataset.runState = snapshot.runState;
+    startHint.hidden = snapshot.runState !== 'idle';
+    defeatSection.hidden = snapshot.runState !== 'ended';
+    renderWordStream(snapshot);
+  };
+
+  const dispose = (): void => {
+    restartButton.removeEventListener('click', handleRestartClick);
+    defeatRestartButton.removeEventListener('click', handleDefeatRestartClick);
+    root.remove();
+  };
+
+  return {
+    canvas,
+    update,
+    dispose,
+  };
+}
