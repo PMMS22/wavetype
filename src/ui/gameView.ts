@@ -1,12 +1,15 @@
 import type { RunSnapshot } from '../domain/runEngine';
+import type { AccentMode } from '../types';
 
 export interface GameViewCallbacks {
   onRestart: () => void;
+  onAccentModeChange?: (mode: AccentMode) => void;
 }
 
 export interface GameView {
   readonly canvas: HTMLCanvasElement;
   update(snapshot: RunSnapshot): void;
+  setCapsLockActive(active: boolean): void;
   dispose(): void;
 }
 
@@ -38,6 +41,38 @@ export function createGameView(
   hudControls.className = 'hud-controls';
   hudControls.dataset.hudControls = '';
 
+  const accentModeGroup = document.createElement('div');
+  accentModeGroup.className = 'accent-mode-toggle';
+  accentModeGroup.dataset.accentModeToggle = '';
+  accentModeGroup.setAttribute('role', 'group');
+  accentModeGroup.setAttribute('aria-label', 'Modo de tildes');
+
+  const accentModeOptions: ReadonlyArray<{ mode: AccentMode; label: string }> = [
+    { mode: 'strict', label: 'Estrictas' },
+    { mode: 'relaxed', label: 'Opcionales' },
+  ];
+
+  const accentModeButtons = new Map<AccentMode, HTMLButtonElement>();
+  const accentModeHandlers = new Map<AccentMode, () => void>();
+
+  for (const option of accentModeOptions) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'accent-mode-button';
+    button.dataset.accentMode = option.mode;
+    button.setAttribute('aria-pressed', String(option.mode === 'strict'));
+    button.textContent = option.label;
+
+    const handler = (): void => {
+      button.blur();
+      callbacks.onAccentModeChange?.(option.mode);
+    };
+    button.addEventListener('click', handler);
+    accentModeButtons.set(option.mode, button);
+    accentModeHandlers.set(option.mode, handler);
+    accentModeGroup.append(button);
+  }
+
   const restartButton = document.createElement('button');
   restartButton.type = 'button';
   restartButton.className = 'hud-button';
@@ -51,12 +86,20 @@ export function createGameView(
   };
   restartButton.addEventListener('click', handleRestartClick);
 
-  hudControls.append(restartButton);
+  hudControls.append(accentModeGroup, restartButton);
   hud.append(brand, hudControls);
 
   const stage = document.createElement('main');
   stage.className = 'game-stage';
   stage.dataset.gameStage = '';
+
+  const capsLockBadge = document.createElement('div');
+  capsLockBadge.className = 'caps-lock-badge';
+  capsLockBadge.dataset.capsLockBadge = '';
+  capsLockBadge.setAttribute('role', 'status');
+  capsLockBadge.setAttribute('aria-live', 'polite');
+  capsLockBadge.textContent = 'Bloq Mayús';
+  capsLockBadge.hidden = true;
 
   const streamEl = document.createElement('div');
   streamEl.className = 'word-stream';
@@ -69,7 +112,7 @@ export function createGameView(
   startHint.dataset.startHint = '';
   startHint.textContent = 'Empieza a escribir para comenzar';
 
-  stage.append(streamEl, startHint);
+  stage.append(capsLockBadge, streamEl, startHint);
 
   const defeatSection = document.createElement('section');
   defeatSection.className = 'defeat-panel';
@@ -208,12 +251,28 @@ export function createGameView(
 
   const update = (snapshot: RunSnapshot): void => {
     root.dataset.runState = snapshot.runState;
+    root.dataset.activeAccentMode = snapshot.accentMode;
     startHint.hidden = snapshot.runState !== 'idle';
     defeatSection.hidden = snapshot.runState !== 'ended';
+    for (const [mode, button] of accentModeButtons) {
+      const isSelected = snapshot.accentMode === mode;
+      button.setAttribute('aria-pressed', String(isSelected));
+      button.classList.toggle('accent-mode-button--active', isSelected);
+    }
     renderWordStream(snapshot);
   };
 
+  const setCapsLockActive = (active: boolean): void => {
+    capsLockBadge.hidden = !active;
+  };
+
   const dispose = (): void => {
+    for (const [mode, button] of accentModeButtons) {
+      const handler = accentModeHandlers.get(mode);
+      if (handler) {
+        button.removeEventListener('click', handler);
+      }
+    }
     restartButton.removeEventListener('click', handleRestartClick);
     defeatRestartButton.removeEventListener('click', handleDefeatRestartClick);
     root.remove();
@@ -222,6 +281,7 @@ export function createGameView(
   return {
     canvas,
     update,
+    setCapsLockActive,
     dispose,
   };
 }

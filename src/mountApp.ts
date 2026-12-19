@@ -3,9 +3,9 @@ import { createBrowserRandom } from './adapters/browserRandom';
 import { createBrowserStorage } from './adapters/browserStorage';
 import { createCanvasWaveRenderer } from './adapters/canvasWaveRenderer';
 import { createWebAudioAdapter } from './adapters/webAudioAdapter';
-import { normalizeKeyEvent } from './domain/orthography';
+import { isCapsLockActive, normalizeKeyEvent } from './domain/orthography';
 import { createRunEngine } from './domain/runEngine';
-import type { AppAdapters, MountedApp, WaveVisualEvent } from './types';
+import type { AccentMode, AppAdapters, MountedApp, WaveVisualEvent } from './types';
 import { createGameView } from './ui/gameView';
 
 function resolveAdapters(overrides?: Partial<AppAdapters>): AppAdapters {
@@ -30,7 +30,15 @@ export function mountApp(
     syncUIAndWave();
   };
 
-  const view = createGameView(container, { onRestart: handleRestart });
+  const handleAccentModeChange = (mode: AccentMode): void => {
+    engine.setAccentMode(mode);
+    syncUIAndWave();
+  };
+
+  const view = createGameView(container, {
+    onRestart: handleRestart,
+    onAccentModeChange: handleAccentModeChange,
+  });
   adapters.waveRenderer.mount(view.canvas);
 
   const syncUIAndWave = (): void => {
@@ -61,6 +69,8 @@ export function mountApp(
   });
 
   const handleKeyDown = (event: KeyboardEvent): void => {
+    view.setCapsLockActive(isCapsLockActive(event));
+
     if (event.key === 'Escape') {
       event.preventDefault();
       handleRestart();
@@ -81,12 +91,17 @@ export function mountApp(
     syncUIAndWave();
   };
 
+  const handleKeyUp = (event: KeyboardEvent): void => {
+    view.setCapsLockActive(isCapsLockActive(event));
+  };
+
   const handleResize = (): void => {
     adapters.waveRenderer.resize?.();
     adapters.waveRenderer.render(engine.getSnapshot().wave);
   };
 
   window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
   window.addEventListener('resize', handleResize);
 
   // Initial paint at resting state
@@ -121,6 +136,7 @@ export function mountApp(
       disposed = true;
       adapters.clock.cancelFrame(frameId);
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('resize', handleResize);
       unsubscribeEngine();
       adapters.waveRenderer.dispose();
