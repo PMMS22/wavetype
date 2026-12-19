@@ -9,6 +9,7 @@ import type { AccentMode, AppAdapters, MountedApp, StorageAdapter, WaveVisualEve
 import { createGameView } from './ui/gameView';
 
 const MUTE_STORAGE_KEY = 'wavetype:muted';
+const RESULTS_RESTART_GUARD_MS = 500;
 
 function readMutedPreference(storage: StorageAdapter, fallback: boolean): boolean {
   try {
@@ -44,7 +45,7 @@ export function mountApp(
   adapterOverrides?: Partial<AppAdapters>,
 ): MountedApp {
   const adapters = resolveAdapters(adapterOverrides);
-  const engine = createRunEngine(adapters.random);
+  const engine = createRunEngine(adapters.random, adapters.storage);
 
   const handleRestart = (): void => {
     engine.restart();
@@ -83,8 +84,15 @@ export function mountApp(
     adapters.waveRenderer.render(snapshot.wave);
   };
 
+  let endedAtMs: number | null = null;
+
   const unsubscribeEngine = engine.subscribe((event: WaveVisualEvent) => {
     adapters.waveRenderer.onEvent(event);
+    if (event.type === 'runEnded') {
+      endedAtMs = adapters.clock.now();
+    } else if (event.type === 'runReset' || event.type === 'runStarted') {
+      endedAtMs = null;
+    }
     if (adapters.audio.isMuted()) {
       return;
     }
@@ -113,6 +121,16 @@ export function mountApp(
     if (event.key === 'Escape') {
       event.preventDefault();
       handleRestart();
+      return;
+    }
+
+    if (engine.getSnapshot().runState === 'ended') {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        if (endedAtMs !== null && adapters.clock.now() - endedAtMs >= RESULTS_RESTART_GUARD_MS) {
+          handleRestart();
+        }
+      }
       return;
     }
 
