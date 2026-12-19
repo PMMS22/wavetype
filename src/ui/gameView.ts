@@ -1,8 +1,10 @@
 import type { RunSnapshot } from '../domain/runEngine';
+import type { AccentMode } from '../types';
 import { createMobileNotice } from './mobileNotice';
 
 export interface GameViewCallbacks {
   onRestart: () => void;
+  onAccentModeChange?: (mode: AccentMode) => void;
   onToggleMute: () => void;
 }
 
@@ -11,6 +13,7 @@ export interface GameView {
   update(snapshot: RunSnapshot): void;
   updateAtmosphere(danger: number): void;
   setMuted(muted: boolean): void;
+  setCapsLockActive(active: boolean): void;
   dispose(): void;
 }
 
@@ -48,6 +51,38 @@ export function createGameView(
   hudControls.className = 'hud-controls';
   hudControls.dataset.hudControls = '';
 
+  const accentModeGroup = document.createElement('div');
+  accentModeGroup.className = 'accent-mode-toggle';
+  accentModeGroup.dataset.accentModeToggle = '';
+  accentModeGroup.setAttribute('role', 'group');
+  accentModeGroup.setAttribute('aria-label', 'Modo de tildes');
+
+  const accentModeOptions: ReadonlyArray<{ mode: AccentMode; label: string }> = [
+    { mode: 'strict', label: 'Estrictas' },
+    { mode: 'relaxed', label: 'Opcionales' },
+  ];
+
+  const accentModeButtons = new Map<AccentMode, HTMLButtonElement>();
+  const accentModeHandlers = new Map<AccentMode, () => void>();
+
+  for (const option of accentModeOptions) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'accent-mode-button';
+    button.dataset.accentMode = option.mode;
+    button.setAttribute('aria-pressed', String(option.mode === 'strict'));
+    button.textContent = option.label;
+
+    const handler = (): void => {
+      button.blur();
+      callbacks.onAccentModeChange?.(option.mode);
+    };
+    button.addEventListener('click', handler);
+    accentModeButtons.set(option.mode, button);
+    accentModeHandlers.set(option.mode, handler);
+    accentModeGroup.append(button);
+  }
+
   const muteButton = document.createElement('button');
   muteButton.type = 'button';
   muteButton.className = 'hud-button hud-mute-button';
@@ -82,12 +117,20 @@ export function createGameView(
   };
   restartButton.addEventListener('click', handleRestartClick);
 
-  hudControls.append(muteButton, restartButton);
+  hudControls.append(accentModeGroup, muteButton, restartButton);
   hud.append(brand, hudControls);
 
   const stage = document.createElement('main');
   stage.className = 'game-stage';
   stage.dataset.gameStage = '';
+
+  const capsLockBadge = document.createElement('div');
+  capsLockBadge.className = 'caps-lock-badge';
+  capsLockBadge.dataset.capsLockBadge = '';
+  capsLockBadge.setAttribute('role', 'status');
+  capsLockBadge.setAttribute('aria-live', 'polite');
+  capsLockBadge.textContent = 'Bloq Mayús';
+  capsLockBadge.hidden = true;
 
   const streamEl = document.createElement('div');
   streamEl.className = 'word-stream';
@@ -100,7 +143,7 @@ export function createGameView(
   startHint.dataset.startHint = '';
   startHint.textContent = 'Empieza a escribir para comenzar';
 
-  stage.append(streamEl, startHint);
+  stage.append(capsLockBadge, streamEl, startHint);
 
   const defeatSection = document.createElement('section');
   defeatSection.className = 'defeat-panel';
@@ -253,13 +296,29 @@ export function createGameView(
 
   const update = (snapshot: RunSnapshot): void => {
     root.dataset.runState = snapshot.runState;
+    root.dataset.activeAccentMode = snapshot.accentMode;
     startHint.hidden = snapshot.runState !== 'idle';
     defeatSection.hidden = snapshot.runState !== 'ended';
+    for (const [mode, button] of accentModeButtons) {
+      const isSelected = snapshot.accentMode === mode;
+      button.setAttribute('aria-pressed', String(isSelected));
+      button.classList.toggle('accent-mode-button--active', isSelected);
+    }
     updateAtmosphere(snapshot.wave.danger);
     renderWordStream(snapshot);
   };
 
+  const setCapsLockActive = (active: boolean): void => {
+    capsLockBadge.hidden = !active;
+  };
+
   const dispose = (): void => {
+    for (const [mode, button] of accentModeButtons) {
+      const handler = accentModeHandlers.get(mode);
+      if (handler) {
+        button.removeEventListener('click', handler);
+      }
+    }
     muteButton.removeEventListener('click', handleMuteClick);
     restartButton.removeEventListener('click', handleRestartClick);
     defeatRestartButton.removeEventListener('click', handleDefeatRestartClick);
@@ -272,6 +331,7 @@ export function createGameView(
     update,
     updateAtmosphere,
     setMuted: applyMuteState,
+    setCapsLockActive,
     dispose,
   };
 }

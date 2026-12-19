@@ -103,6 +103,40 @@ body,
   gap: 0.5rem;
 }
 
+.accent-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem;
+  border: 1px solid var(--border-glass);
+  border-radius: 999px;
+  background: var(--surface-glass);
+}
+
+.accent-mode-button {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.accent-mode-button:hover {
+  color: var(--text-primary);
+}
+
+.accent-mode-button--active {
+  background: rgba(125, 227, 195, 0.22);
+  color: var(--text-primary);
+}
+
 .hud-button,
 .defeat-restart-button {
   appearance: none;
@@ -148,12 +182,33 @@ body,
 }
 
 .game-stage {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
   padding: clamp(2.25rem, 6vh, 4rem) 1.5rem 0;
   min-height: 46vh;
+}
+
+.caps-lock-badge {
+  position: absolute;
+  top: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid rgba(255, 224, 138, 0.45);
+  border-radius: 999px;
+  background: rgba(58, 44, 14, 0.72);
+  color: var(--accent-cursor);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  backdrop-filter: blur(6px);
+}
+
+.caps-lock-badge[hidden] {
+  display: none;
 }
 
 .word-stream {
