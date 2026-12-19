@@ -106,6 +106,7 @@ export function mountApp(
     const nextSnapshot = engine.getSnapshot();
 
     adapters.waveRenderer.render(nextSnapshot.wave);
+    view.updateAtmosphere(nextSnapshot.wave.danger);
     if (nextSnapshot.runState !== prevState) {
       view.update(nextSnapshot);
     }

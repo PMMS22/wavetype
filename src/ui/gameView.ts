@@ -1,4 +1,5 @@
 import type { RunSnapshot } from '../domain/runEngine';
+import { createMobileNotice } from './mobileNotice';
 
 export interface GameViewCallbacks {
   onRestart: () => void;
@@ -7,6 +8,7 @@ export interface GameViewCallbacks {
 export interface GameView {
   readonly canvas: HTMLCanvasElement;
   update(snapshot: RunSnapshot): void;
+  updateAtmosphere(danger: number): void;
   dispose(): void;
 }
 
@@ -95,8 +97,10 @@ export function createGameView(
 
   defeatSection.append(defeatTitle, defeatRestartButton);
 
+  const mobileNotice = createMobileNotice();
+
   overlay.append(hud, stage, defeatSection);
-  root.append(canvas, overlay);
+  root.append(canvas, overlay, mobileNotice.element);
   container.append(root);
 
   let lastErrorNonce = 0;
@@ -206,22 +210,37 @@ export function createGameView(
     streamEl.replaceChildren(fragment);
   };
 
+  let lastStormBand = '';
+
+  const updateAtmosphere = (danger: number): void => {
+    const clamped = Math.max(0, Math.min(1, danger));
+    root.style.setProperty('--storm-danger', clamped.toFixed(3));
+    const band = clamped >= 0.65 ? 'storm' : clamped >= 0.25 ? 'rising' : 'calm';
+    if (band !== lastStormBand) {
+      lastStormBand = band;
+      root.dataset.stormLevel = band;
+    }
+  };
+
   const update = (snapshot: RunSnapshot): void => {
     root.dataset.runState = snapshot.runState;
     startHint.hidden = snapshot.runState !== 'idle';
     defeatSection.hidden = snapshot.runState !== 'ended';
+    updateAtmosphere(snapshot.wave.danger);
     renderWordStream(snapshot);
   };
 
   const dispose = (): void => {
     restartButton.removeEventListener('click', handleRestartClick);
     defeatRestartButton.removeEventListener('click', handleDefeatRestartClick);
+    mobileNotice.dispose();
     root.remove();
   };
 
   return {
     canvas,
     update,
+    updateAtmosphere,
     dispose,
   };
 }
