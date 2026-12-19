@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createWebAudioAdapter } from '../src/adapters/webAudioAdapter';
 import type { StorageAdapter } from '../src/types';
-import {
-  createMemoryStorage,
-  mountTestApp,
-  type TestAppHandle,
-} from './helpers/mountTestApp';
+import { createMemoryStorage, mountTestApp, type TestAppHandle } from './helpers/mountTestApp';
 
 let handle: TestAppHandle | null = null;
 
@@ -372,12 +368,12 @@ describe('Procedural Web Audio adapter', () => {
 
     try {
       const app = mountTestApp({ seed: 42, adapters: { audio: createWebAudioAdapter() } });
-      const activeWord = app.getActiveWordText();
+      const wordTargetText = app.getActiveWordText();
 
       expect(() => {
-        app.pressKey(activeWord[0]);
+        app.pressKey(wordTargetText[0]);
         app.pressKey('z');
-        app.typeText(activeWord.slice(1));
+        app.typeText(wordTargetText.slice(1));
         app.pressKey(' ');
         app.clock.advance(45000);
         getMuteButton(app.container)?.click();

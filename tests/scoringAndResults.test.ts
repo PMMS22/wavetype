@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { StorageAdapter } from '../src/types';
 import {
+  type BandWordTarget,
   createMemoryStorage,
   createWordRollRandom,
   mountTestApp,
-  type BandWordTarget,
   type TestAppHandle,
 } from './helpers/mountTestApp';
 
@@ -240,9 +240,7 @@ describe('Scoring, Streak, High Score, minimal HUD, and Results screen', () => {
     app.pressKey('Escape');
     expect(getHudHighScore(app.container)).toBe('40');
 
-    const strictBtn = app.container.querySelector<HTMLButtonElement>(
-      '[data-accent-mode="strict"]',
-    );
+    const strictBtn = app.container.querySelector<HTMLButtonElement>('[data-accent-mode="strict"]');
     strictBtn?.click();
     expect(getHudHighScore(app.container)).toBe('84');
 

@@ -103,14 +103,21 @@ describe('Spanish Word Bank integrity and deterministic sampling', () => {
 
     // Every word is strictly lowercase Spanish letters and fits comfortably inside a line
     const invalidWords = allWords.filter(
-      (word) => !SPANISH_WORD_PATTERN.test(word) || word.length < 3 || word.length > 14 || word.length > MAX_LINE_CHARS,
+      (word) =>
+        !SPANISH_WORD_PATTERN.test(word) ||
+        word.length < 3 ||
+        word.length > 14 ||
+        word.length > MAX_LINE_CHARS,
     );
     expect(invalidWords).toEqual([]);
 
     // All special Spanish characters are well represented
     for (const ch of ['á', 'é', 'í', 'ó', 'ú', 'ü', 'ñ']) {
       const count = allWords.filter((word) => word.includes(ch)).length;
-      expect(count, `expected Spanish character '${ch}' to appear multiple times`).toBeGreaterThanOrEqual(5);
+      expect(
+        count,
+        `expected Spanish character '${ch}' to appear multiple times`,
+      ).toBeGreaterThanOrEqual(5);
     }
 
     // Bands are ordered monotonically from short/simple toward long/accent- & ñ-rich
@@ -186,8 +193,7 @@ describe('Continuous Word Stream difficulty progression', () => {
 
     // Capture initial words sampled at the very beginning of the Run (progress = 0)
     const initialWords = app.getStreamLines().flatMap((line) => line.split(' '));
-    const initialAvgLen =
-      initialWords.reduce((sum, w) => sum + w.length, 0) / initialWords.length;
+    const initialAvgLen = initialWords.reduce((sum, w) => sum + w.length, 0) / initialWords.length;
     const initialComplexRate =
       initialWords.filter((w) => ACCENT_OR_ENE_PATTERN.test(w)).length / initialWords.length;
 

@@ -20,6 +20,7 @@ _Avoid_: Passage, Prompt, Text Box
 
 **Word Target**:
 An active word on screen that can receive keyboard input during a **Run**, such as the current word in the **Word Stream** or a separate bonus target.
+Positional cursor fields inside the **Word Stream** (such as `activeLineIndex`, `activeWordIndex`, and `data-word-active`) denote stream position rather than the **Word Target** concept.
 _Avoid_: Active Word, Prompt, Input Focus
 
 **Word Bank**:

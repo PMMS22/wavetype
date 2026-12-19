@@ -8,6 +8,7 @@ Judgement-call standards for `/code-review`. Mechanical checks (linting, strict 
 - Isolate browser APIs (`clock`, `storage`, `random`, `audio`, `canvas`) behind adapters in `src/adapters/`.
 - Keep DOM creation and updates in `src/ui/`, and wire domain, adapters, and views together in `src/mountApp.ts`.
 - Keep runtime dependencies at zero (ADR-0001).
+- Attach one-shot CSS `@keyframes` animations to a persistent DOM container rather than child nodes recreated via `replaceChildren`/`innerHTML`, clear the trigger class on `animationend` (filtered by `event.target` and `event.animationName`), and cover browser-visible layout or animation transitions in `e2e/`.
 
 ## Input & Orthography
 

@@ -1,27 +1,10 @@
 import type { AccentMode } from '../types';
 
-export type NormalizedKeyInput =
-  | { kind: 'ignore' }
-  | { kind: 'char'; char: string };
+export type NormalizedKeyInput = { kind: 'ignore' } | { kind: 'char'; char: string };
 
-const DEAD_KEY_VALUES = new Set([
-  'Dead',
-  'Process',
-  'Unidentified',
-  '´',
-  '¨',
-  '\u0301',
-  '\u0308',
-]);
+const DEAD_KEY_VALUES = new Set(['Dead', 'Process', 'Unidentified', '´', '¨', '\u0301', '\u0308']);
 
-const MODIFIER_KEYS = new Set([
-  'Shift',
-  'AltGraph',
-  'Control',
-  'Meta',
-  'Alt',
-  'CapsLock',
-]);
+const MODIFIER_KEYS = new Set(['Shift', 'AltGraph', 'Control', 'Meta', 'Alt', 'CapsLock']);
 
 /**
  * Normalizes browser keyboard events for Spanish typing, ignoring dead-key
@@ -64,9 +47,7 @@ export function normalizeCommittedText(text: string): string[] {
 }
 
 export function isCapsLockActive(event: KeyboardEvent): boolean {
-  return (
-    typeof event.getModifierState === 'function' && event.getModifierState('CapsLock')
-  );
+  return typeof event.getModifierState === 'function' && event.getModifierState('CapsLock');
 }
 
 const RELAXED_VOWEL_EQUIVALENTS: Readonly<Record<string, string>> = {
@@ -78,11 +59,7 @@ const RELAXED_VOWEL_EQUIVALENTS: Readonly<Record<string, string>> = {
   ü: 'u',
 };
 
-export function charsMatch(
-  expected: string,
-  actual: string,
-  accentMode: AccentMode,
-): boolean {
+export function charsMatch(expected: string, actual: string, accentMode: AccentMode): boolean {
   const exp = expected.normalize('NFC');
   const act = actual.normalize('NFC');
   if (exp === act) {

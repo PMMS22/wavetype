@@ -1,9 +1,6 @@
 import type { StorageAdapter } from '../types';
 
-export function readStorageItem(
-  storage: StorageAdapter | undefined,
-  key: string,
-): string | null {
+export function readStorageItem(storage: StorageAdapter | undefined, key: string): string | null {
   if (!storage) return null;
   try {
     return storage.getItem(key);

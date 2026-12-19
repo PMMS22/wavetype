@@ -32,10 +32,7 @@ export interface RunEngine {
   subscribe(listener: (event: WaveVisualEvent) => void): () => void;
 }
 
-export function createRunEngine(
-  random: RandomAdapter,
-  storage?: StorageAdapter,
-): RunEngine {
+export function createRunEngine(random: RandomAdapter, storage?: StorageAdapter): RunEngine {
   let runState: RunState = 'idle';
   let accentMode: AccentMode = 'strict';
   let elapsedMs = 0;

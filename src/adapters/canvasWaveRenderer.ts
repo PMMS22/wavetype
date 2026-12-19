@@ -356,12 +356,7 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
 
     const skyTop = lerpColor3(SUNLIT_SKY_TOP, MID_SKY_TOP, STORM_SKY_TOP, danger);
     const skyMid = lerpColor3(SUNLIT_SKY_MID, MID_SKY_MID, STORM_SKY_MID, danger);
-    const skyHorizon = lerpColor3(
-      SUNLIT_SKY_HORIZON,
-      MID_SKY_HORIZON,
-      STORM_SKY_HORIZON,
-      danger,
-    );
+    const skyHorizon = lerpColor3(SUNLIT_SKY_HORIZON, MID_SKY_HORIZON, STORM_SKY_HORIZON, danger);
 
     const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
     skyGrad.addColorStop(0, rgba(skyTop, 1));
@@ -385,11 +380,7 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     ctx.fillRect(0, 0, width, height);
 
     // Soft drifting cloud / storm mist bands
-    const cloudColor = lerpColor(
-      { r: 238, g: 250, b: 255 },
-      { r: 22, g: 40, b: 60 },
-      danger,
-    );
+    const cloudColor = lerpColor({ r: 238, g: 250, b: 255 }, { r: 22, g: 40, b: 60 }, danger);
     for (const band of clouds) {
       const cx = band.xNorm * width;
       const cy = band.yNorm * height;
@@ -410,11 +401,7 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     const submergedHeight = Math.max(0, height - surfaceY);
     if (submergedHeight < 20) return;
 
-    const rayColor = lerpColor(
-      { r: 186, g: 248, b: 255 },
-      { r: 112, g: 166, b: 204 },
-      danger,
-    );
+    const rayColor = lerpColor({ r: 186, g: 248, b: 255 }, { r: 112, g: 166, b: 204 }, danger);
     const rayAlpha = lerp(0.11, 0.045, danger) + charPulse * 0.04;
     const rayCount = 4;
 
@@ -446,11 +433,7 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     const submergedHeight = Math.max(0, height - surfaceY);
     if (submergedHeight < 16) return;
 
-    const bubbleColor = lerpColor(
-      { r: 224, g: 252, b: 255 },
-      { r: 176, g: 214, b: 236 },
-      danger,
-    );
+    const bubbleColor = lerpColor({ r: 224, g: 252, b: 255 }, { r: 176, g: 214, b: 236 }, danger);
 
     ctx.save();
     for (const bubble of bubbles) {
@@ -500,10 +483,7 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     for (let i = 1; i < points.length; i++) {
       ctx.lineTo(points[i].x, points[i].y);
     }
-    ctx.strokeStyle = rgba(
-      foamColor,
-      clamp((layer.isPrimary ? 0.34 : 0.18) + shimmer, 0, 0.72),
-    );
+    ctx.strokeStyle = rgba(foamColor, clamp((layer.isPrimary ? 0.34 : 0.18) + shimmer, 0, 0.72));
     ctx.lineWidth = layer.isPrimary ? 9 + surgeImpulse * 5 : 4;
     ctx.stroke();
 
@@ -513,10 +493,7 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     for (let i = 1; i < points.length; i++) {
       ctx.lineTo(points[i].x, points[i].y);
     }
-    ctx.strokeStyle = rgba(
-      foamColor,
-      clamp((layer.isPrimary ? 0.88 : 0.42) + shimmer, 0, 1),
-    );
+    ctx.strokeStyle = rgba(foamColor, clamp((layer.isPrimary ? 0.88 : 0.42) + shimmer, 0, 1));
     ctx.lineWidth = layer.isPrimary ? 3.2 : 1.6;
     ctx.stroke();
 
@@ -553,7 +530,11 @@ export function createCanvasWaveRenderer(): WaveRendererAdapter {
     const midBase = lerpColor(SUNLIT_WATER_MID, STORM_WATER_MID, danger);
     const deepBase = lerpColor(SUNLIT_WATER_DEEP, STORM_WATER_DEEP, danger);
 
-    const layerTop = lerpColor(topBase, { r: 92, g: 214, b: 232 }, layer.crestMix * (1 - danger * 0.6));
+    const layerTop = lerpColor(
+      topBase,
+      { r: 92, g: 214, b: 232 },
+      layer.crestMix * (1 - danger * 0.6),
+    );
     const layerMid = lerpColor(midBase, layerTop, layer.crestMix * 0.25);
 
     ctx.beginPath();

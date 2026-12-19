@@ -316,7 +316,8 @@ function printSummary(trace) {
   const appEvents = events.filter((ev) => ev.phase === 'app' && isInterestingEvent(ev));
   console.log(`\n[App events filtered: ${appEvents.length}]`);
   for (const ev of appEvents.slice(0, 40)) {
-    const detail = ev.data !== undefined ? `data=${JSON.stringify(ev.data)}` : `key=${JSON.stringify(ev.key)}`;
+    const detail =
+      ev.data !== undefined ? `data=${JSON.stringify(ev.data)}` : `key=${JSON.stringify(ev.key)}`;
     const extra = ev.inputType ? ` inputType=${ev.inputType}` : '';
     const comp = ev.isComposing ? ' composing' : '';
     const word = ev.before?.activeWord ?? '-';
@@ -331,10 +332,13 @@ function printSummary(trace) {
   const probeEvents = events.filter((ev) => ev.phase === 'probe' && isInterestingEvent(ev));
   console.log(`\n[Probe composition/input events: ${probeEvents.length}]`);
   for (const ev of probeEvents.slice(0, 40)) {
-    const detail = ev.data !== undefined ? `data=${JSON.stringify(ev.data)}` : `key=${JSON.stringify(ev.key)}`;
+    const detail =
+      ev.data !== undefined ? `data=${JSON.stringify(ev.data)}` : `key=${JSON.stringify(ev.key)}`;
     const extra = ev.inputType ? ` inputType=${ev.inputType}` : '';
     const comp = ev.isComposing ? ' composing' : '';
-    console.log(`  #${ev.idx} ${ev.type} ${detail}${extra}${comp} | val=${JSON.stringify(ev.probeValue ?? '')}`);
+    console.log(
+      `  #${ev.idx} ${ev.type} ${detail}${extra}${comp} | val=${JSON.stringify(ev.probeValue ?? '')}`,
+    );
   }
   if (probeEvents.length > 40) {
     console.log(`  ... (${probeEvents.length - 40} more in JSON)`);

@@ -209,9 +209,7 @@ describe('Wave visuals and mobile notice', () => {
       // Resize updates DPR-aware backing store cleanly
       Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1.5 });
       window.dispatchEvent(new Event('resize'));
-      expect(canvas?.width).toBe(
-        Math.round((canvas?.clientWidth || window.innerWidth) * 1.5),
-      );
+      expect(canvas?.width).toBe(Math.round((canvas?.clientWidth || window.innerWidth) * 1.5));
     } finally {
       if (origDpr) {
         Object.defineProperty(window, 'devicePixelRatio', origDpr);

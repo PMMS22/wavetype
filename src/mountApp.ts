@@ -3,11 +3,7 @@ import { createBrowserRandom } from './adapters/browserRandom';
 import { createBrowserStorage, readStorageItem, writeStorageItem } from './adapters/browserStorage';
 import { createCanvasWaveRenderer } from './adapters/canvasWaveRenderer';
 import { createWebAudioAdapter } from './adapters/webAudioAdapter';
-import {
-  isCapsLockActive,
-  normalizeCommittedText,
-  normalizeKeyEvent,
-} from './domain/orthography';
+import { isCapsLockActive, normalizeCommittedText, normalizeKeyEvent } from './domain/orthography';
 import { createRunEngine } from './domain/runEngine';
 import type { AccentMode, AppAdapters, MountedApp, StorageAdapter, WaveVisualEvent } from './types';
 import { createGameView } from './ui/gameView';
@@ -166,10 +162,7 @@ export function mountApp(
     if (isComposingInput || inputEvent.isComposing) {
       return;
     }
-    if (
-      inputEvent.inputType === 'insertFromPaste' ||
-      inputEvent.inputType === 'insertFromDrop'
-    ) {
+    if (inputEvent.inputType === 'insertFromPaste' || inputEvent.inputType === 'insertFromDrop') {
       view.clearTypingInput();
       return;
     }

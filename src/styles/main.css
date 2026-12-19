@@ -33,13 +33,7 @@ body,
   background: var(--bg-sky-top);
   color: var(--text-primary);
   font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 .wavetype-app {
@@ -53,13 +47,13 @@ body,
   );
 }
 
-.wavetype-app[data-storm-level='rising'] {
+.wavetype-app[data-storm-level="rising"] {
   --surface-glass: rgba(7, 24, 42, 0.78);
   --border-glass: rgba(182, 224, 248, 0.3);
   --accent-cursor: #ffd86b;
 }
 
-.wavetype-app[data-storm-level='storm'] {
+.wavetype-app[data-storm-level="storm"] {
   --surface-glass: rgba(5, 16, 30, 0.86);
   --border-glass: rgba(154, 206, 238, 0.36);
   --text-muted: rgba(232, 246, 255, 0.84);
@@ -134,14 +128,7 @@ body,
 
 .hud-stat-value {
   font-family:
-    ui-monospace,
-    'JetBrains Mono',
-    'Fira Code',
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace;
+    ui-monospace, "JetBrains Mono", "Fira Code", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.95rem;
   font-weight: 700;
   color: var(--text-primary);
@@ -216,6 +203,14 @@ body,
     transform 120ms ease;
 }
 
+.results-restart-button {
+  margin-top: 0.25rem;
+  padding: 0.65rem 1.75rem;
+  font-size: 0.96rem;
+  background: rgba(125, 227, 195, 0.2);
+  border-color: rgba(140, 245, 212, 0.5);
+}
+
 .hud-button:hover,
 .results-restart-button:hover {
   background: rgba(16, 48, 78, 0.92);
@@ -237,7 +232,7 @@ body,
   padding: 0;
 }
 
-.hud-mute-button[data-muted='true'] {
+.hud-mute-button[data-muted="true"] {
   color: var(--text-muted);
 }
 
@@ -281,14 +276,7 @@ body,
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   font-family:
-    ui-monospace,
-    'JetBrains Mono',
-    'Fira Code',
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace;
+    ui-monospace, "JetBrains Mono", "Fira Code", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: clamp(1.35rem, 2.4vw, 1.9rem);
   line-height: 1.85;
   text-shadow: 0 2px 10px rgba(3, 12, 24, 0.85);
@@ -443,14 +431,7 @@ body,
 
 .results-score-value {
   font-family:
-    ui-monospace,
-    'JetBrains Mono',
-    'Fira Code',
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace;
+    ui-monospace, "JetBrains Mono", "Fira Code", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: clamp(2.4rem, 5vw, 3.2rem);
   font-weight: 800;
   line-height: 1.05;
@@ -486,26 +467,11 @@ body,
 
 .results-metric-value {
   font-family:
-    ui-monospace,
-    'JetBrains Mono',
-    'Fira Code',
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace;
+    ui-monospace, "JetBrains Mono", "Fira Code", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 1.25rem;
   font-weight: 700;
   color: var(--text-correct);
   font-variant-numeric: tabular-nums;
-}
-
-.results-restart-button {
-  margin-top: 0.25rem;
-  padding: 0.65rem 1.75rem;
-  font-size: 0.96rem;
-  background: rgba(125, 227, 195, 0.2);
-  border-color: rgba(140, 245, 212, 0.5);
 }
 
 .results-shortcut-hint {
@@ -560,7 +526,7 @@ body,
   -webkit-backdrop-filter: blur(12px);
 }
 
-.mobile-notice[data-visible='true'] {
+.mobile-notice[data-visible="true"] {
   display: flex;
 }
 

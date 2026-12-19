@@ -20,10 +20,7 @@ test('mounts canvas, stream, Strict mode default, and maintains typing input foc
 }) => {
   await expect(page.locator('canvas[data-wave-canvas]')).toBeVisible();
   await expect(page.locator('[data-stream-line]')).toHaveCount(3);
-  await expect(page.locator('[data-accent-mode="strict"]')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page.locator('[data-accent-mode="strict"]')).toHaveAttribute('aria-pressed', 'true');
 
   const typingInput = page.locator('[data-typing-input]');
   await expect(typingInput).toBeFocused();
@@ -47,10 +44,10 @@ test('mounts canvas, stream, Strict mode default, and maintains typing input foc
 });
 
 test('enforces Strict mode accents via real browser text insertion', async ({ page }) => {
-  const activeWord = page.locator('[data-word-active="true"]');
+  const wordTarget = page.locator('[data-word-active="true"]');
   const activeChar = page.locator('[data-char-state="active"]');
 
-  await expect(activeWord).toHaveAttribute('data-word-text', 'café');
+  await expect(wordTarget).toHaveAttribute('data-word-text', 'café');
 
   await page.keyboard.type('caf');
   await expect(activeChar).toHaveAttribute('data-char', 'é');
@@ -66,16 +63,16 @@ test('enforces Strict mode accents via real browser text insertion', async ({ pa
   await expect(activeChar).not.toHaveAttribute('data-mistake', 'true');
 
   await page.keyboard.press('Space');
-  await expect(activeWord).toHaveAttribute('data-word-text', 'bebé');
+  await expect(wordTarget).toHaveAttribute('data-word-text', 'bebé');
 });
 
 test('accepts Firefox Linux/Wayland dead-key composition sequence without double-counting', async ({
   page,
 }) => {
-  const activeWord = page.locator('[data-word-active="true"]');
+  const wordTarget = page.locator('[data-word-active="true"]');
   const activeChar = page.locator('[data-char-state="active"]');
 
-  await expect(activeWord).toHaveAttribute('data-word-text', 'café');
+  await expect(wordTarget).toHaveAttribute('data-word-text', 'café');
   await page.keyboard.type('caf');
   await expect(activeChar).toHaveAttribute('data-char', 'é');
 
@@ -88,12 +85,8 @@ test('accepts Firefox Linux/Wayland dead-key composition sequence without double
     input.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Dead', code: 'Quote', bubbles: true }),
     );
-    input.dispatchEvent(
-      new CompositionEvent('compositionstart', { data: '', bubbles: true }),
-    );
-    input.dispatchEvent(
-      new CompositionEvent('compositionupdate', { data: '´', bubbles: true }),
-    );
+    input.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
+    input.dispatchEvent(new CompositionEvent('compositionupdate', { data: '´', bubbles: true }));
     input.value = '´';
     input.dispatchEvent(
       new InputEvent('input', {
@@ -106,9 +99,7 @@ test('accepts Firefox Linux/Wayland dead-key composition sequence without double
     input.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'e', isComposing: true, bubbles: true }),
     );
-    input.dispatchEvent(
-      new CompositionEvent('compositionend', { data: '', bubbles: true }),
-    );
+    input.dispatchEvent(new CompositionEvent('compositionend', { data: '', bubbles: true }));
     input.value = '';
     input.dispatchEvent(
       new InputEvent('input', {
@@ -145,7 +136,7 @@ test('does not bounce the Word Stream on keystrokes after scrolling past the fir
   page,
 }) => {
   const stream = page.locator('[data-word-stream]');
-  const activeWord = page.locator('[data-word-active="true"]');
+  const wordTarget = page.locator('[data-word-active="true"]');
 
   const getFirstLineY = () =>
     page.evaluate(() => {
@@ -173,10 +164,10 @@ test('does not bounce the Word Stream on keystrokes after scrolling past the fir
         .map((anim) => anim.animationName);
     });
 
-  const typeActiveWord = async () => {
-    const word = await activeWord.getAttribute('data-word-text');
+  const typeWordTarget = async () => {
+    const word = await wordTarget.getAttribute('data-word-text');
     if (!word) {
-      throw new Error('Missing active word text');
+      throw new Error('Missing Word Target text');
     }
     for (const ch of word) {
       await page.keyboard.insertText(ch);
@@ -184,17 +175,32 @@ test('does not bounce the Word Stream on keystrokes after scrolling past the fir
     await page.keyboard.press('Space');
   };
 
+  const typeUntilScrollCount = async (targetCount: number) => {
+    const expected = String(targetCount);
+    let guard = 0;
+    while ((await stream.getAttribute('data-scroll-count')) !== expected) {
+      await typeWordTarget();
+      guard++;
+      if (guard > 40) {
+        throw new Error(`Timed out waiting for stream scroll count ${expected}`);
+      }
+    }
+  };
+
   const baselineY = await getFirstLineY();
 
+  const assertStableKeystrokeAfterSettle = async (ch: string) => {
+    await expect.poll(getScrollAnimations).toEqual([]);
+    await expect.poll(getFirstLineY).toBeCloseTo(baselineY, 0);
+
+    await page.keyboard.insertText(ch);
+    const yAfterSettledKey = await getFirstLineY();
+    expect(Math.abs(yAfterSettledKey - baselineY)).toBeLessThan(0.5);
+    expect(await getScrollAnimations()).toEqual([]);
+  };
+
   // Complete the first two lines until the stream scrolls for the first time
-  let guard = 0;
-  while ((await stream.getAttribute('data-scroll-count')) !== '1') {
-    await typeActiveWord();
-    guard++;
-    if (guard > 40) {
-      throw new Error('Timed out waiting for first stream scroll');
-    }
-  }
+  await typeUntilScrollCount(1);
 
   // Check A: typing during an in-flight scroll must not restart stream-scroll-up downward
   await page.evaluate(
@@ -204,22 +210,16 @@ test('does not bounce the Word Stream on keystrokes after scrolling past the fir
       }),
   );
   const yBeforeFastKey = await getFirstLineY();
-  const nextWord = await activeWord.getAttribute('data-word-text');
+  const nextWord = await wordTarget.getAttribute('data-word-text');
   if (!nextWord || nextWord.length < 2) {
-    throw new Error('Expected active word with at least 2 characters');
+    throw new Error('Expected Word Target with at least 2 characters');
   }
   await page.keyboard.insertText(nextWord[0]);
   const yAfterFastKey = await getFirstLineY();
   expect(yAfterFastKey).toBeLessThanOrEqual(yBeforeFastKey + 0.5);
 
   // Check B: after the scroll animation finishes, typing must not shift Y or restart animation
-  await expect.poll(getScrollAnimations).toEqual([]);
-  await expect.poll(getFirstLineY).toBeCloseTo(baselineY, 0);
-
-  await page.keyboard.insertText(nextWord[1]);
-  const yAfterSettledKey = await getFirstLineY();
-  expect(Math.abs(yAfterSettledKey - baselineY)).toBeLessThan(0.5);
-  expect(await getScrollAnimations()).toEqual([]);
+  await assertStableKeystrokeAfterSettle(nextWord[1]);
 
   // Check C: a subsequent real line scroll still animates once, then stays steady
   for (const ch of nextWord.slice(2)) {
@@ -227,27 +227,14 @@ test('does not bounce the Word Stream on keystrokes after scrolling past the fir
   }
   await page.keyboard.press('Space');
 
-  guard = 0;
-  while ((await stream.getAttribute('data-scroll-count')) !== '2') {
-    await typeActiveWord();
-    guard++;
-    if (guard > 40) {
-      throw new Error('Timed out waiting for second stream scroll');
-    }
-  }
+  await typeUntilScrollCount(2);
 
   const animationsOnSecondScroll = await getScrollAnimations();
   expect(animationsOnSecondScroll.length).toBeGreaterThan(0);
 
-  await expect.poll(getScrollAnimations).toEqual([]);
-  await expect.poll(getFirstLineY).toBeCloseTo(baselineY, 0);
-
-  const wordAfterSecondScroll = await activeWord.getAttribute('data-word-text');
+  const wordAfterSecondScroll = await wordTarget.getAttribute('data-word-text');
   if (!wordAfterSecondScroll) {
-    throw new Error('Missing active word after second scroll');
+    throw new Error('Missing Word Target after second scroll');
   }
-  await page.keyboard.insertText(wordAfterSecondScroll[0]);
-  const yAfterSecondScrollKey = await getFirstLineY();
-  expect(Math.abs(yAfterSecondScrollKey - baselineY)).toBeLessThan(0.5);
-  expect(await getScrollAnimations()).toEqual([]);
+  await assertStableKeystrokeAfterSettle(wordAfterSecondScroll[0]);
 });

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  type BandWordTarget,
   createWordRollRandom,
   mountTestApp,
-  type BandWordTarget,
   type TestAppHandle,
 } from './helpers/mountTestApp';
 
@@ -27,7 +27,9 @@ function advanceUntilWordWithChar(app: TestAppHandle, ch: string, maxWords = 60)
     }
     app.typeText(`${word} `);
   }
-  throw new Error(`Did not reach a real Word Bank word containing '${ch}' within ${maxWords} words`);
+  throw new Error(
+    `Did not reach a real Word Bank word containing '${ch}' within ${maxWords} words`,
+  );
 }
 
 const ACCENTED_WORDS: readonly BandWordTarget[] = [
@@ -199,9 +201,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
 
     // Verify diaeresis ('ü') specifically in Relaxed mode via real Word Bank progression
     const app2 = setupWithWords(PINGUINO_TARGET);
-    app2.container
-      .querySelector<HTMLButtonElement>('[data-accent-mode="relaxed"]')
-      ?.click();
+    app2.container.querySelector<HTMLButtonElement>('[data-accent-mode="relaxed"]')?.click();
 
     const diaeresisWord = advanceUntilWordWithChar(app2, 'ü');
     expect(diaeresisWord).toBe('pingüino');
@@ -240,9 +240,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(app.audio.calls.mistakes).toBe(1);
 
     // Switch to Relaxed mode: 'n' for 'ñ' MUST still trigger a Mistake
-    app.container
-      .querySelector<HTMLButtonElement>('[data-accent-mode="relaxed"]')
-      ?.click();
+    app.container.querySelector<HTMLButtonElement>('[data-accent-mode="relaxed"]')?.click();
 
     const relaxedWord = app.getActiveWordText();
     expect(['niño', 'niña']).toContain(relaxedWord);
@@ -349,9 +347,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(app.audio.calls.mistakes).toBe(1);
 
     // Uppercase accented letter is also rejected in Relaxed mode
-    app.container
-      .querySelector<HTMLButtonElement>('[data-accent-mode="relaxed"]')
-      ?.click();
+    app.container.querySelector<HTMLButtonElement>('[data-accent-mode="relaxed"]')?.click();
     const relaxedWord = app.getActiveWordText();
     expect(['café', 'bebé']).toContain(relaxedWord);
     app.typeText(relaxedWord.slice(0, 3));
@@ -433,9 +429,8 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
         value: mockMatchMedia,
       });
       const mobileApp = setupWithWords(CAFE_AND_BEBE);
-      const mobileInput = mobileApp.container.querySelector<HTMLInputElement>(
-        '[data-typing-input]',
-      );
+      const mobileInput =
+        mobileApp.container.querySelector<HTMLInputElement>('[data-typing-input]');
       expect(mobileInput).toBeInstanceOf(HTMLInputElement);
       expect(document.activeElement).not.toBe(mobileInput);
       mobileApp.cleanup();
@@ -473,9 +468,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
       input.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Dead', code: 'Quote', bubbles: true }),
       );
-      input.dispatchEvent(
-        new CompositionEvent('compositionstart', { data: '', bubbles: true }),
-      );
+      input.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
       input.dispatchEvent(
         new CompositionEvent('compositionupdate', { data: diacritic, bubbles: true }),
       );
@@ -495,9 +488,7 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
           bubbles: true,
         }),
       );
-      input.dispatchEvent(
-        new CompositionEvent('compositionend', { data: '', bubbles: true }),
-      );
+      input.dispatchEvent(new CompositionEvent('compositionend', { data: '', bubbles: true }));
       input.value = '';
       input.dispatchEvent(
         new InputEvent('input', {
@@ -611,13 +602,9 @@ describe('Spanish orthography, dead keys, Accent Mode, and Caps Lock', () => {
     expect(app.audio.calls.keystrokes).toBe(3);
 
     // Chromium/macOS compositionend commits 'é', followed by a trailing insertCompositionText with data 'é'
-    input.dispatchEvent(
-      new CompositionEvent('compositionstart', { data: '', bubbles: true }),
-    );
+    input.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
     input.value = 'é';
-    input.dispatchEvent(
-      new CompositionEvent('compositionend', { data: 'é', bubbles: true }),
-    );
+    input.dispatchEvent(new CompositionEvent('compositionend', { data: 'é', bubbles: true }));
     input.dispatchEvent(
       new InputEvent('input', {
         data: 'é',
