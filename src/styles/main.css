@@ -300,7 +300,7 @@ body,
     box-shadow 260ms ease;
 }
 
-.word-stream--scrolling .stream-line {
+.word-stream-lines--scrolling {
   animation: stream-scroll-up 180ms ease-out;
 }
 

@@ -187,6 +187,18 @@ export function createGameView(
   streamEl.setAttribute('role', 'region');
   streamEl.setAttribute('aria-label', 'Flujo de palabras');
 
+  const streamLinesEl = document.createElement('div');
+  streamLinesEl.className = 'word-stream-lines';
+  streamLinesEl.dataset.wordStreamLines = '';
+  streamEl.append(streamLinesEl);
+
+  const handleScrollAnimationEnd = (event: AnimationEvent): void => {
+    if (event.target === streamLinesEl && event.animationName === 'stream-scroll-up') {
+      streamLinesEl.classList.remove('word-stream-lines--scrolling');
+    }
+  };
+  streamLinesEl.addEventListener('animationend', handleScrollAnimationEnd);
+
   const startHint = document.createElement('p');
   startHint.className = 'start-hint';
   startHint.dataset.startHint = '';
@@ -253,17 +265,6 @@ export function createGameView(
 
   const renderWordStream = (snapshot: RunSnapshot): void => {
     const { stream, mistakeActive, mistakeNonce } = snapshot;
-
-    streamEl.dataset.scrollCount = String(stream.scrollCount);
-    if (stream.scrollCount > lastScrollCount) {
-      lastScrollCount = stream.scrollCount;
-      streamEl.classList.remove('word-stream--scrolling');
-      void streamEl.offsetWidth;
-      streamEl.classList.add('word-stream--scrolling');
-    } else if (stream.scrollCount === 0 && lastScrollCount !== 0) {
-      lastScrollCount = 0;
-      streamEl.classList.remove('word-stream--scrolling');
-    }
 
     const fragment = document.createDocumentFragment();
     const shouldPulseMistake = mistakeActive && mistakeNonce > lastMistakeNonce;
@@ -332,7 +333,18 @@ export function createGameView(
       fragment.append(lineEl);
     });
 
-    streamEl.replaceChildren(fragment);
+    streamLinesEl.replaceChildren(fragment);
+
+    streamEl.dataset.scrollCount = String(stream.scrollCount);
+    if (stream.scrollCount > lastScrollCount) {
+      lastScrollCount = stream.scrollCount;
+      streamLinesEl.classList.remove('word-stream-lines--scrolling');
+      void streamLinesEl.offsetWidth;
+      streamLinesEl.classList.add('word-stream-lines--scrolling');
+    } else if (stream.scrollCount === 0 && lastScrollCount !== 0) {
+      lastScrollCount = 0;
+      streamLinesEl.classList.remove('word-stream-lines--scrolling');
+    }
   };
 
   let lastStormBand = '';
@@ -370,6 +382,7 @@ export function createGameView(
   };
 
   const dispose = (): void => {
+    streamLinesEl.removeEventListener('animationend', handleScrollAnimationEnd);
     root.removeEventListener('click', handleRootClick);
     for (const [mode, button] of accentModeButtons) {
       const handler = accentModeHandlers.get(mode);

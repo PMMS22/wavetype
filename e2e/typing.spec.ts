@@ -140,3 +140,114 @@ test('accepts Firefox Linux/Wayland dead-key composition sequence without double
   await expect(activeChar).toHaveAttribute('data-char-kind', 'space');
   await expect(activeChar).not.toHaveAttribute('data-mistake', 'true');
 });
+
+test('does not bounce the Word Stream on keystrokes after scrolling past the first lines', async ({
+  page,
+}) => {
+  const stream = page.locator('[data-word-stream]');
+  const activeWord = page.locator('[data-word-active="true"]');
+
+  const getFirstLineY = () =>
+    page.evaluate(() => {
+      const line = document.querySelector('[data-stream-line]');
+      if (!line) {
+        throw new Error('Missing [data-stream-line]');
+      }
+      return line.getBoundingClientRect().y;
+    });
+
+  const getScrollAnimations = () =>
+    page.evaluate(() => {
+      const root = document.querySelector('[data-word-stream]');
+      if (!root) {
+        return [];
+      }
+      return root
+        .getAnimations({ subtree: true })
+        .filter(
+          (anim): anim is CSSAnimation =>
+            anim instanceof CSSAnimation &&
+            anim.animationName === 'stream-scroll-up' &&
+            anim.playState === 'running',
+        )
+        .map((anim) => anim.animationName);
+    });
+
+  const typeActiveWord = async () => {
+    const word = await activeWord.getAttribute('data-word-text');
+    if (!word) {
+      throw new Error('Missing active word text');
+    }
+    for (const ch of word) {
+      await page.keyboard.insertText(ch);
+    }
+    await page.keyboard.press('Space');
+  };
+
+  const baselineY = await getFirstLineY();
+
+  // Complete the first two lines until the stream scrolls for the first time
+  let guard = 0;
+  while ((await stream.getAttribute('data-scroll-count')) !== '1') {
+    await typeActiveWord();
+    guard++;
+    if (guard > 40) {
+      throw new Error('Timed out waiting for first stream scroll');
+    }
+  }
+
+  // Check A: typing during an in-flight scroll must not restart stream-scroll-up downward
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  const yBeforeFastKey = await getFirstLineY();
+  const nextWord = await activeWord.getAttribute('data-word-text');
+  if (!nextWord || nextWord.length < 2) {
+    throw new Error('Expected active word with at least 2 characters');
+  }
+  await page.keyboard.insertText(nextWord[0]);
+  const yAfterFastKey = await getFirstLineY();
+  expect(yAfterFastKey).toBeLessThanOrEqual(yBeforeFastKey + 0.5);
+
+  // Check B: after the scroll animation finishes, typing must not shift Y or restart animation
+  await expect.poll(getScrollAnimations).toEqual([]);
+  await expect.poll(getFirstLineY).toBeCloseTo(baselineY, 0);
+
+  await page.keyboard.insertText(nextWord[1]);
+  const yAfterSettledKey = await getFirstLineY();
+  expect(Math.abs(yAfterSettledKey - baselineY)).toBeLessThan(0.5);
+  expect(await getScrollAnimations()).toEqual([]);
+
+  // Check C: a subsequent real line scroll still animates once, then stays steady
+  for (const ch of nextWord.slice(2)) {
+    await page.keyboard.insertText(ch);
+  }
+  await page.keyboard.press('Space');
+
+  guard = 0;
+  while ((await stream.getAttribute('data-scroll-count')) !== '2') {
+    await typeActiveWord();
+    guard++;
+    if (guard > 40) {
+      throw new Error('Timed out waiting for second stream scroll');
+    }
+  }
+
+  const animationsOnSecondScroll = await getScrollAnimations();
+  expect(animationsOnSecondScroll.length).toBeGreaterThan(0);
+
+  await expect.poll(getScrollAnimations).toEqual([]);
+  await expect.poll(getFirstLineY).toBeCloseTo(baselineY, 0);
+
+  const wordAfterSecondScroll = await activeWord.getAttribute('data-word-text');
+  if (!wordAfterSecondScroll) {
+    throw new Error('Missing active word after second scroll');
+  }
+  await page.keyboard.insertText(wordAfterSecondScroll[0]);
+  const yAfterSecondScrollKey = await getFirstLineY();
+  expect(Math.abs(yAfterSecondScrollKey - baselineY)).toBeLessThan(0.5);
+  expect(await getScrollAnimations()).toEqual([]);
+});
